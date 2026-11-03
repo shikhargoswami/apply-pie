@@ -19,7 +19,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from . import persist, store
 from .auth import hash_password, session_secret, signup_open, verify_password
-from .config import APP_ENV, APP_VERSION, REPORTS_DIR
+from .config import APP_ENV, APP_NAME, APP_VERSION, REPORTS_DIR
 from .detect import count_matching, describe, verify_company
 from .mailer import send_report, mail_configured
 from .pipeline import is_running, run, run_scheduled
@@ -62,7 +62,7 @@ async def lifespan(_app):
     persist.safe_sync()
 
 
-app = FastAPI(title="Job Agent", lifespan=lifespan)
+app = FastAPI(title=APP_NAME, lifespan=lifespan)
 app.add_middleware(SessionMiddleware, secret_key=session_secret(), same_site="lax",
                    https_only=os.environ.get("HTTPS_ONLY", "0") == "1", max_age=30 * 24 * 3600)
 
@@ -98,7 +98,7 @@ def back(path: str) -> RedirectResponse:
 def render(request: Request, name: str, user: dict | None, **ctx):
     msg = request.session.pop("flash", None)
     base = {"user": user, "flash": msg, "tab": name.split(".")[0], "smtp_ok": mail_configured(),
-            "running": is_running(), "app_env": APP_ENV, "app_version": APP_VERSION}
+            "running": is_running(), "app_name": APP_NAME, "app_env": APP_ENV, "app_version": APP_VERSION}
     if user:
         base["notifications"] = store.unread_notifications(user["id"])
         base["s"] = store.user_settings(user)
@@ -258,7 +258,7 @@ def _verify_in_background(cid: int, uid: int) -> None:
                              checked_at=store.now_iso())
         note = f"{company['name']}: please confirm which job board is correct on the Companies tab."
         store.notify(uid, note, "warn")
-        email_user(user, f"[Job Agent] Confirm {company['name']}", f"<p>{note}</p>")
+        email_user(user, f"[{APP_NAME}] Confirm {company['name']}", f"<p>{note}</p>")
         return
     if r and r.ok:
         extra = (f" {r.matching}{'+' if r.matching == 20 else ''} current India job(s) match your roles."
@@ -272,7 +272,7 @@ def _verify_in_background(cid: int, uid: int) -> None:
         store.update_company(cid, status="failed", message=msg, checked_at=store.now_iso())
         note = f"{company['name']} could NOT be added: {msg}"
         store.notify(uid, note, "error")
-    email_user(user, f"[Job Agent] {company['name']}: {'added' if r and r.ok else 'not added'}", f"<p>{note}</p>")
+    email_user(user, f"[{APP_NAME}] {company['name']}: {'added' if r and r.ok else 'not added'}", f"<p>{note}</p>")
 
 
 @app.get("/companies")
@@ -415,7 +415,7 @@ def account_password(request: Request, current: str = Form(...), new: str = Form
 def account_testmail(request: Request, user=Depends(current_user)):
     to = store.user_settings(user).get("email_to") or user["email"]
     try:
-        send_report(to, "[Job Agent] Test email", "<p>Email sending works. Daily reports will arrive here.</p>", None)
+        send_report(to, f"[{APP_NAME}] Test email", "<p>Email sending works. Daily reports will arrive here.</p>", None)
         flash(request, f"Test email sent to {to}.")
     except Exception as e:
         flash(request, f"Email failed: {type(e).__name__}: {e}. If SMTP is blocked here, set BREVO_API_KEY.", "error")

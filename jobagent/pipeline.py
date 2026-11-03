@@ -15,6 +15,7 @@ from .http import Http
 from .mailer import build_body, send_report, mail_configured
 from .matching import build_title_matcher, experience_matches, format_experience, parse_experience
 from .models import Job, SourceResult
+from .config import APP_NAME
 from .report import IST, referral_message, report_name, write_excel
 from .sources import ADAPTERS, Ctx
 
@@ -96,7 +97,7 @@ def deliver(user: dict, results: list[SourceResult], send_email: bool, mark_seen
             else:
                 today = datetime.now(IST).strftime("%d %b %Y")
                 p1 = sum(j.priority.startswith("P1") for j in jobs)
-                subject = (f"[Job Agent] {len(jobs)} new {'/'.join(s['roles'])} roles - {today}"
+                subject = (f"[{APP_NAME}] {len(jobs)} new {'/'.join(s['roles'])} roles - {today}"
                            + (f" ({p1} fresh)" if p1 else ""))
                 send_report(s["email_to"], subject, build_body(jobs, results, s["roles"], s["years_experience"]), path)
                 emailed, msg = True, f"Emailed to {s['email_to']}"

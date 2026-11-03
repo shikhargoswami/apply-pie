@@ -81,4 +81,4 @@ def write_excel(jobs: list[Job], results: list[SourceResult], path: Path) -> Pat
 
 def report_name(now: datetime | None = None) -> str:
     now = (now or datetime.now(IST)).astimezone(IST)
-    return f"jobs_{now:%Y-%m-%d_%H%M}.xlsx"
+    return f"applypie_{now:%Y-%m-%d_%H%M}.xlsx"

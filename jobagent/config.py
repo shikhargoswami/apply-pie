@@ -26,6 +26,8 @@ REPORTS_DIR = DATA_DIR / "reports"
 SETTINGS_FILE = DATA_DIR / "settings.json"  # pre-accounts settings, migrated into the first account
 COMPANIES_FILE = Path(os.environ.get("JOBAGENT_COMPANIES", ROOT / "config" / "companies.yaml"))
 
+APP_NAME = "Apply Pie"
+
 # local = your machine, dev = hosted test site, prod = the real site. Non-prod is labelled in the UI and emails.
 APP_ENV = os.environ.get("APP_ENV", "local")
 # Written into the image by deploy.sh (git describe); "dev" when running from a checkout.
