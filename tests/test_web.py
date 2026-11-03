@@ -69,3 +69,9 @@ def test_dismiss_never_redirects_off_site(client):
 def test_non_prod_badge(client):
     signup(client)
     assert "TEST" in client.get("/jobs").text
+
+
+def test_branding(client):
+    signup(client)
+    page = client.get("/jobs").text
+    assert "<title>Apply Pie</title>" in page and "Job Agent" not in page

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Job Agent</title>
+<title>{{ app_name }}</title>
 {% block refresh %}{% if running %}<meta http-equiv="refresh" content="20">{% endif %}{% endblock %}
 <style>
   :root { --bg:#f6f7f9; --card:#fff; --ink:#1d2433; --muted:#667085; --line:#e4e7ec; --accent:#1f4e78; --accent-ink:#fff; --ok:#067647; --warn:#b54708; --bad:#b42318; --chip:#eef2f6; }
@@ -50,7 +50,7 @@
 </head>
 <body>
 <header><div class="bar">
-  <div class="brand">Job Agent{% if app_env != "prod" %}<span class="env-badge">{{ app_env|upper }}</span>{% endif %}</div>
+  <div class="brand">&#x1F967; {{ app_name }}{% if app_env != "prod" %}<span class="env-badge">{{ app_env|upper }}</span>{% endif %}</div>
   {% if user %}
   <nav>
     <a href="/jobs" class="{{ 'active' if tab=='jobs' }}">Jobs</a>
@@ -79,6 +79,6 @@
   {% if user and not smtp_ok %}<div class="notice error">Email is not configured on the server (SMTP_USER / SMTP_PASSWORD).</div>{% endif %}
   {% block content %}{% endblock %}
 </main>
-<footer>Job Agent {{ app_version }}{% if app_env != "prod" %} &middot; {{ app_env }} environment{% endif %}</footer>
+<footer>{{ app_name }} {{ app_version }}{% if app_env != "prod" %} &middot; {{ app_env }} environment{% endif %}</footer>
 </body>
 </html>

@@ -1,4 +1,6 @@
-# Job Agent
+# Apply Pie
+
+Job hunting, easy as pie.
 
 Every day (default **7 PM IST**) this agent checks the **official careers sites** of the companies on your list,
 keeps only **new** jobs that match your role and experience (nothing already sent is ever repeated), and **emails you an Excel sheet**:

@@ -6,9 +6,10 @@ import html
 import os
 import smtplib
 from email.message import EmailMessage
+from email.utils import formataddr
 from pathlib import Path
 
-from .config import APP_ENV
+from .config import APP_ENV, APP_NAME
 from .models import Job, SourceResult
 
 
@@ -46,7 +47,7 @@ def _send_brevo(to: str, subject: str, body_html: str, attachment: Path | None) 
     import httpx
 
     sender = os.environ.get("EMAIL_FROM") or os.environ["SMTP_USER"]
-    payload = {"sender": {"email": sender, "name": "Job Agent"}, "to": [{"email": to}],
+    payload = {"sender": {"email": sender, "name": APP_NAME}, "to": [{"email": to}],
                "subject": subject, "htmlContent": body_html}
     if attachment:
         payload["attachment"] = [{"name": attachment.name,
@@ -67,7 +68,7 @@ def send_report(to: str, subject: str, body_html: str, attachment: Path | None) 
 
     msg = EmailMessage()
     msg["Subject"] = subject
-    msg["From"] = os.environ.get("EMAIL_FROM", user)
+    msg["From"] = formataddr((APP_NAME, os.environ.get("EMAIL_FROM", user)))
     msg["To"] = to
     msg.set_content("Your daily job report is attached. View this email in HTML for the summary.")
     msg.add_alternative(body_html, subtype="html")
