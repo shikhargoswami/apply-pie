@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="card">
+  <h2>Applications ({{ jobs|length }})</h2>
+  <div class="scroll"><table>
+    <tr><th>Role</th><th>Company</th><th>Applied on</th><th>Status</th><th>Notes</th><th></th></tr>
+    {% for j in jobs %}
+    <tr>
+      <td>{% if j.url %}<a href="{{ j.url }}" target="_blank" rel="noopener">{{ j.title }}</a>{% else %}{{ j.title }}{% endif %}
+        {% if j.source == "manual" %}<div class="muted">added manually</div>{% endif %}</td>
+      <td>{{ j.company }}</td>
+      <td colspan="3">
+        <form method="post" action="/applied/{{ j.id }}" class="row" style="flex-wrap:nowrap">
+          <input type="date" name="applied_on" value="{{ (j.applied_at or '')[:10] }}" style="max-width:150px">
+          <select name="status" style="max-width:170px">
+            {% for st in statuses %}<option {% if st == j.app_status %}selected{% endif %}>{{ st }}</option>{% endfor %}
+          </select>
+          <input name="notes" value="{{ j.notes or '' }}" placeholder="Referrer, next step, …">
+          <button class="small">Save</button>
+        </form>
+      </td>
+      <td class="row" style="flex-wrap:nowrap">
+        {% if j.source == "manual" %}
+        <form method="post" action="/applied/{{ j.id }}/delete"><button class="small danger">Delete</button></form>
+        {% else %}
+        <form method="post" action="/jobs/{{ j.id }}/applied"><input type="hidden" name="applied" value="false"><button class="small secondary" title="Move back to Jobs">Undo</button></form>
+        {% endif %}
+      </td>
+    </tr>
+    {% else %}<tr><td colspan="6" class="muted">No applications yet. Click "Mark applied" on the Jobs tab, or add one below.</td></tr>{% endfor %}
+  </table></div>
+</section>
+
+<section class="card">
+  <h2>Add an application found elsewhere</h2>
+  <form method="post" action="/applied/add">
+    <div class="grid">
+      <div><label>Company</label><input name="company" required></div>
+      <div><label>Role</label><input name="title" required></div>
+      <div><label>Job link</label><input name="url" type="url" placeholder="https://"></div>
+      <div><label>Applied on</label><input name="applied_on" type="date"></div>
+      <div><label>Status</label><select name="status">{% for st in statuses %}<option>{{ st }}</option>{% endfor %}</select></div>
+      <div><label>Notes</label><input name="notes"></div>
+    </div>
+    <div style="margin-top:12px"><button>Add application</button></div>
+  </form>
+</section>
+{% endblock %}

@@ -1,0 +1,435 @@
+"""Website: accounts, jobs, applications, companies, settings. Also hosts the scheduler."""
+from __future__ import annotations
+
+import logging
+import os
+import re
+import threading
+from contextlib import asynccontextmanager
+from pathlib import Path
+from urllib.parse import urlparse
+
+import httpx
+from apscheduler.schedulers.background import BackgroundScheduler
+from apscheduler.triggers.cron import CronTrigger
+from fastapi import Depends, FastAPI, Form, HTTPException, Request
+from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.templating import Jinja2Templates
+from starlette.middleware.sessions import SessionMiddleware
+
+from . import persist, store
+from .auth import hash_password, session_secret, signup_open, verify_password
+from .config import APP_ENV, APP_VERSION, REPORTS_DIR
+from .detect import count_matching, describe, verify_company
+from .mailer import send_report, mail_configured
+from .pipeline import is_running, run, run_scheduled
+
+log = logging.getLogger(__name__)
+templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
+scheduler = BackgroundScheduler(timezone="Asia/Kolkata")
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def keep_awake() -> None:
+    """Free Hugging Face Spaces sleep after 48h without traffic; ping our public URL."""
+    url = os.environ.get("SELF_URL")
+    if url:
+        try:
+            httpx.get(url.rstrip("/") + "/healthz", timeout=30)
+        except Exception as e:
+            log.info("keep-awake ping failed: %s", e)
+
+
+@asynccontextmanager
+async def lifespan(_app):
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    persist.restore()
+    store.init_db()
+    store.mark_stale_runs_failed()
+    if persist.enabled():
+        scheduler.add_job(persist.safe_sync, "interval", minutes=3, id="sync", coalesce=True)
+    if os.environ.get("SELF_URL"):
+        scheduler.add_job(keep_awake, "interval", hours=4, id="keepawake", coalesce=True)
+    if os.environ.get("RUN_SCHEDULER", "1") == "1":
+        # Hourly tick; each user is run at their own chosen hour (IST).
+        scheduler.add_job(run_scheduled, CronTrigger(minute=0), id="hourly", replace_existing=True,
+                          misfire_grace_time=1800, coalesce=True)
+    if scheduler.get_jobs():
+        scheduler.start()
+    yield
+    if scheduler.running:
+        scheduler.shutdown(wait=False)
+    persist.safe_sync()
+
+
+app = FastAPI(title="Job Agent", lifespan=lifespan)
+app.add_middleware(SessionMiddleware, secret_key=session_secret(), same_site="lax",
+                   https_only=os.environ.get("HTTPS_ONLY", "0") == "1", max_age=30 * 24 * 3600)
+
+
+# ---------------------------------------------------------------- helpers
+
+class LoginRequired(Exception):
+    pass
+
+
+@app.exception_handler(LoginRequired)
+def _to_login(request: Request, _exc):
+    return RedirectResponse("/login", status_code=303)
+
+
+def current_user(request: Request) -> dict:
+    uid = request.session.get("uid")
+    user = store.get_user(uid) if uid else None
+    if not user:
+        request.session.clear()
+        raise LoginRequired()
+    return user
+
+
+def flash(request: Request, message: str, level: str = "ok") -> None:
+    request.session["flash"] = [level, message]
+
+
+def back(path: str) -> RedirectResponse:
+    return RedirectResponse(path, status_code=303)
+
+
+def render(request: Request, name: str, user: dict | None, **ctx):
+    msg = request.session.pop("flash", None)
+    base = {"user": user, "flash": msg, "tab": name.split(".")[0], "smtp_ok": mail_configured(),
+            "running": is_running(), "app_env": APP_ENV, "app_version": APP_VERSION}
+    if user:
+        base["notifications"] = store.unread_notifications(user["id"])
+        base["s"] = store.user_settings(user)
+    return templates.TemplateResponse(request, name, {**base, **ctx})
+
+
+def email_user(user: dict, subject: str, body: str) -> None:
+    to = store.user_settings(user).get("email_to") or user["email"]
+    if mail_configured():
+        try:
+            send_report(to, subject, body, None)
+        except Exception as e:
+            log.warning("notification email failed: %s", e)
+
+
+# ---------------------------------------------------------------- auth
+
+@app.get("/login")
+def login_page(request: Request):
+    if store.user_count() == 0:
+        return back("/signup")
+    return render(request, "login.html", None, signup=signup_open(store.user_count()))
+
+
+@app.post("/login")
+def login(request: Request, email: str = Form(...), password: str = Form(...)):
+    user = store.get_user_by_email(email.strip().lower())
+    if not user or not verify_password(password, user["password_hash"]):
+        flash(request, "Wrong email or password.", "error")
+        return back("/login")
+    request.session.clear()
+    request.session["uid"] = user["id"]
+    return back("/jobs")
+
+
+@app.get("/signup")
+def signup_page(request: Request):
+    n = store.user_count()
+    if not signup_open(n):
+        flash(request, "Sign-up is closed on this site. Ask the admin for an account.", "error")
+        return back("/login")
+    return render(request, "signup.html", None, first=n == 0, signup=True)
+
+
+@app.post("/signup")
+def signup(request: Request, name: str = Form(""), email: str = Form(...), password: str = Form(...),
+           confirm: str = Form(...)):
+    email = email.strip().lower()
+    if not signup_open(store.user_count()):
+        return back("/login")
+    error = (None if EMAIL_RE.match(email) else "Enter a valid email.") \
+        or (None if len(password) >= 8 else "Password must be at least 8 characters.") \
+        or (None if password == confirm else "Passwords don't match.") \
+        or ("An account with this email already exists." if store.get_user_by_email(email) else None)
+    if error:
+        flash(request, error, "error")
+        return back("/signup")
+    uid = store.create_user(email, hash_password(password), name.strip())
+    request.session.clear()
+    request.session["uid"] = uid
+    flash(request, "Account created. Review your search settings below.")
+    return back("/settings")
+
+
+@app.post("/logout")
+def logout(request: Request):
+    request.session.clear()
+    flash(request, "You're logged out.")
+    return back("/login")
+
+
+# ---------------------------------------------------------------- jobs
+
+@app.get("/")
+def home():
+    return back("/jobs")
+
+
+@app.get("/jobs")
+def jobs_page(request: Request, user=Depends(current_user)):
+    return render(request, "jobs.html", user, jobs=store.user_jobs(user["id"], applied=False),
+                  runs=store.recent_runs(user["id"], 5))
+
+
+@app.post("/jobs/{job_id}/applied")
+def mark_applied(job_id: int, request: Request, applied: bool = Form(True), user=Depends(current_user)):
+    store.set_applied(user["id"], job_id, applied)
+    flash(request, "Moved to Applied." if applied else "Moved back to Jobs.")
+    return back("/applied" if not applied else "/jobs")
+
+
+@app.post("/run")
+def run_now(request: Request, email: bool = Form(True), user=Depends(current_user)):
+    if is_running():
+        flash(request, "A search is already running. Try again in a few minutes.", "error")
+    else:
+        threading.Thread(target=run, kwargs={"user_ids": [user["id"]], "send_email": email}, daemon=True).start()
+        flash(request, "Search started. It takes about 5-8 minutes; this page refreshes automatically.")
+    return back("/jobs")
+
+
+@app.get("/reports/{name}")
+def download(name: str, user=Depends(current_user)):
+    folder = (REPORTS_DIR / f"u{user['id']}").resolve()
+    path = (folder / name).resolve()
+    if path.parent != folder or not path.exists():
+        raise HTTPException(404)
+    return FileResponse(path, filename=name)
+
+
+# ---------------------------------------------------------------- applied
+
+@app.get("/applied")
+def applied_page(request: Request, user=Depends(current_user)):
+    return render(request, "applied.html", user, jobs=store.user_jobs(user["id"], applied=True),
+                  statuses=store.APP_STATUSES)
+
+
+@app.post("/applied/add")
+def applied_add(request: Request, company: str = Form(...), title: str = Form(...), url: str = Form(""),
+                applied_on: str = Form(""), status: str = Form("Applied"), notes: str = Form(""),
+                user=Depends(current_user)):
+    store.add_manual_application(user["id"], company.strip(), title.strip(), url.strip(), applied_on or None,
+                                 status, notes.strip())
+    flash(request, f"Added {title} at {company}.")
+    return back("/applied")
+
+
+@app.post("/applied/{job_id}")
+def applied_update(job_id: int, request: Request, status: str = Form(...), notes: str = Form(""),
+                   applied_on: str = Form(""), user=Depends(current_user)):
+    store.update_application(user["id"], job_id, status, notes.strip(), applied_on or None)
+    flash(request, "Application updated.")
+    return back("/applied")
+
+
+@app.post("/applied/{job_id}/delete")
+def applied_delete(job_id: int, request: Request, user=Depends(current_user)):
+    store.delete_job(user["id"], job_id)
+    flash(request, "Removed.")
+    return back("/applied")
+
+
+# ---------------------------------------------------------------- companies
+
+def _verify_in_background(cid: int, uid: int) -> None:
+    company, user = store.get_company(cid), store.get_user(uid)
+    s = store.user_settings(user)
+    try:
+        r = verify_company(company["name"], company["input_url"], s["roles"], s["exclude_title_keywords"])
+    except Exception as e:
+        log.exception("verification crashed")
+        r = None
+        msg = f"Verification error: {e}"
+    if r and r.needs_confirmation:
+        store.update_company(cid, status="needs_confirmation", options=r.options, message=r.message,
+                             checked_at=store.now_iso())
+        note = f"{company['name']}: please confirm which job board is correct on the Companies tab."
+        store.notify(uid, note, "warn")
+        email_user(user, f"[Job Agent] Confirm {company['name']}", f"<p>{note}</p>")
+        return
+    if r and r.ok:
+        extra = (f" {r.matching}{'+' if r.matching == 20 else ''} current India job(s) match your roles."
+                 if r.matching is not None else "")
+        store.update_company(cid, status="active", ats=r.config["ats"], config=r.config,
+                             message=r.message + extra, checked_at=store.now_iso(), options=None)
+        note = f"{company['name']} verified and added. It will be included from the next search.{extra}"
+        store.notify(uid, note, "ok")
+    else:
+        msg = r.message if r else msg
+        store.update_company(cid, status="failed", message=msg, checked_at=store.now_iso())
+        note = f"{company['name']} could NOT be added: {msg}"
+        store.notify(uid, note, "error")
+    email_user(user, f"[Job Agent] {company['name']}: {'added' if r and r.ok else 'not added'}", f"<p>{note}</p>")
+
+
+@app.get("/companies")
+def companies_page(request: Request, user=Depends(current_user)):
+    companies = store.list_companies()
+    checking = any(c["status"] == "checking" for c in companies)
+    return render(request, "companies.html", user, companies=companies, checking=checking, describe=describe)
+
+
+@app.post("/companies/add")
+def companies_add(request: Request, name: str = Form(...), url: str = Form(""), user=Depends(current_user)):
+    name, url = name.strip(), url.strip()
+    if url and not url.startswith(("http://", "https://")):
+        url = "https://" + url
+    existing = store.find_company_by_name(name)
+    if existing and existing["status"] in ("active", "checking", "needs_confirmation"):
+        flash(request, f"{name} is already in the list ({existing['status']}).", "error")
+        return back("/companies")
+    if existing:
+        store.delete_company(existing["id"])  # replace a failed attempt
+    cid = store.add_pending_company(name, url, user["id"])
+    threading.Thread(target=_verify_in_background, args=(cid, user["id"]), daemon=True).start()
+    flash(request, f"Checking {name}'s careers site. You'll be notified here and by email; it joins the "
+                   "search only once jobs can be pulled.")
+    return back("/companies")
+
+
+def _editable(company: dict | None, user: dict) -> dict:
+    if not company:
+        raise HTTPException(404)
+    if not (user["is_admin"] or company["added_by"] == user["id"]):
+        raise HTTPException(403, "Only the admin or the person who added this company can change it.")
+    return company
+
+
+@app.post("/companies/{cid}/confirm")
+def companies_confirm(cid: int, request: Request, option: int = Form(...), user=Depends(current_user)):
+    c = _editable(store.get_company(cid), user)
+    if c["status"] != "needs_confirmation" or not 0 <= option < len(c["options"]):
+        raise HTTPException(400)
+    cfg = c["options"][option]["config"]
+    s = store.user_settings(user)
+    n = count_matching(cfg, s["roles"], s["exclude_title_keywords"])
+    extra = f" {n}{'+' if n == 20 else ''} current India job(s) match your roles." if n is not None else ""
+    store.update_company(cid, status="active", ats=cfg["ats"], config=cfg, options=None,
+                         message=f"Confirmed: {describe(cfg)}.{extra}", checked_at=store.now_iso())
+    store.notify(user["id"], f"{c['name']} added. It will be included from the next search.{extra}", "ok")
+    return back("/companies")
+
+
+@app.post("/companies/{cid}/retry")
+def companies_retry(cid: int, request: Request, url: str = Form(""), user=Depends(current_user)):
+    c = _editable(store.get_company(cid), user)
+    url = url.strip()
+    if url and not url.startswith(("http://", "https://")):
+        url = "https://" + url
+    store.update_company(cid, status="checking", message="Checking the careers site...", options=None,
+                         input_url=url or c["input_url"])
+    threading.Thread(target=_verify_in_background, args=(cid, user["id"]), daemon=True).start()
+    flash(request, f"Re-checking {c['name']}.")
+    return back("/companies")
+
+
+@app.post("/companies/{cid}/toggle")
+def companies_toggle(cid: int, request: Request, user=Depends(current_user)):
+    c = _editable(store.get_company(cid), user)
+    store.update_company(cid, enabled=0 if c["enabled"] else 1)
+    flash(request, f"{c['name']} {'paused' if c['enabled'] else 'resumed'}.")
+    return back("/companies")
+
+
+@app.post("/companies/{cid}/delete")
+def companies_delete(cid: int, request: Request, user=Depends(current_user)):
+    c = _editable(store.get_company(cid), user)
+    store.delete_company(cid)
+    flash(request, f"{c['name']} removed.")
+    return back("/companies")
+
+
+# ---------------------------------------------------------------- settings & account
+
+@app.get("/settings")
+def settings_page(request: Request, user=Depends(current_user)):
+    return render(request, "settings.html", user, runs=store.recent_runs(user["id"]))
+
+
+@app.post("/settings")
+def update_settings(
+    request: Request,
+    roles: str = Form(...), years_experience: float = Form(...), email_to: str = Form(""),
+    candidate_name: str = Form(""), current_title: str = Form(""), experience_summary: str = Form(""),
+    message_template: str = Form(...), max_age_days: int = Form(30), tolerance_months: int = Form(6),
+    run_hour: int = Form(19), include_unknown_experience: bool = Form(False), daily_email: bool = Form(False),
+    user=Depends(current_user),
+):
+    store.save_user_settings(user["id"], {
+        "roles": [r.strip() for r in roles.split(",") if r.strip()],
+        "years_experience": years_experience, "email_to": email_to.strip(),
+        "candidate_name": candidate_name.strip(), "current_title": current_title.strip(),
+        "experience_summary": experience_summary.strip(), "message_template": message_template.strip(),
+        "max_age_days": max_age_days, "tolerance_months": tolerance_months,
+        "run_hour": max(0, min(23, run_hour)), "include_unknown_experience": include_unknown_experience,
+        "daily_email": daily_email,
+    })
+    flash(request, "Settings saved.")
+    return back("/settings")
+
+
+@app.get("/account")
+def account_page(request: Request, user=Depends(current_user)):
+    return render(request, "account.html", user)
+
+
+@app.post("/account")
+def account_update(request: Request, name: str = Form(""), email: str = Form(...), user=Depends(current_user)):
+    email = email.strip().lower()
+    other = store.get_user_by_email(email)
+    if not EMAIL_RE.match(email) or (other and other["id"] != user["id"]):
+        flash(request, "That email is invalid or already used.", "error")
+    else:
+        store.update_user(user["id"], name=name.strip(), email=email)
+        flash(request, "Account updated.")
+    return back("/account")
+
+
+@app.post("/account/password")
+def account_password(request: Request, current: str = Form(...), new: str = Form(...), confirm: str = Form(...),
+                     user=Depends(current_user)):
+    if not verify_password(current, user["password_hash"]):
+        flash(request, "Current password is wrong.", "error")
+    elif len(new) < 8 or new != confirm:
+        flash(request, "New password must be 8+ characters and match the confirmation.", "error")
+    else:
+        store.update_user(user["id"], password_hash=hash_password(new))
+        flash(request, "Password changed.")
+    return back("/account")
+
+
+@app.post("/account/testmail")
+def account_testmail(request: Request, user=Depends(current_user)):
+    to = store.user_settings(user).get("email_to") or user["email"]
+    try:
+        send_report(to, "[Job Agent] Test email", "<p>Email sending works. Daily reports will arrive here.</p>", None)
+        flash(request, f"Test email sent to {to}.")
+    except Exception as e:
+        flash(request, f"Email failed: {type(e).__name__}: {e}. If SMTP is blocked here, set BREVO_API_KEY.", "error")
+    return back("/account")
+
+
+@app.post("/notifications/dismiss")
+def notifications_dismiss(request: Request, user=Depends(current_user)):
+    store.dismiss_notifications(user["id"])
+    ref = urlparse(request.headers.get("referer") or "")
+    same_site = ref.netloc == request.url.netloc and ref.path.startswith("/")
+    return back(ref.path if same_site else "/jobs")
+
+
+@app.get("/healthz")
+def health():
+    return {"ok": True, "env": APP_ENV, "version": APP_VERSION}

@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="card">
+  <div class="row" style="justify-content:space-between">
+    <div>
+      <h2 style="margin:0">Jobs found for you</h2>
+      <div class="muted">{{ s.roles|join(", ") }} &middot; {{ s.years_experience }} yrs (±{{ s.tolerance_months }} months) &middot;
+        {% if s.daily_email %}emailed daily at {{ "%02d:00"|format(s.run_hour) }} IST{% else %}daily email off{% endif %}</div>
+    </div>
+    <div class="row">
+      <form method="post" action="/run"><input type="hidden" name="email" value="true"><button {% if running %}disabled{% endif %}>{{ "Searching…" if running else "Search now & email" }}</button></form>
+      <form method="post" action="/run"><input type="hidden" name="email" value="false"><button class="secondary" {% if running %}disabled{% endif %}>Preview (no email)</button></form>
+    </div>
+  </div>
+  {% if runs %}
+  <p class="muted" style="margin-bottom:0">Last search: {{ runs[0].started_at[:16].replace("T", " ") }} UTC &middot;
+    <span class="{{ runs[0].status }}">{{ runs[0].status }}</span>{% if runs[0].new_jobs is not none %} &middot; {{ runs[0].new_jobs }} new{% endif %}
+    {% if runs[0].report %} &middot; <a href="/reports/{{ runs[0].report }}">download Excel</a>{% endif %}
+    {% if runs[0].message %} &middot; {{ runs[0].message }}{% endif %}</p>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>Sent to you, not yet applied ({{ jobs|length }})</h2>
+  <div class="scroll"><table>
+    <tr><th>Priority</th><th>Role</th><th>Company</th><th>Experience</th><th>Posted</th><th class="hide-sm">Sent</th><th></th></tr>
+    {% for j in jobs %}
+    <tr>
+      <td>{{ j.priority }}</td>
+      <td><a href="{{ j.url }}" target="_blank" rel="noopener">{{ j.title }}</a><div class="muted">{{ j.location or "" }}</div></td>
+      <td>{{ j.company }}</td><td>{{ j.experience or "" }}</td>
+      <td>{{ (j.posted_at or "")[:10] }}</td><td class="hide-sm">{{ (j.first_seen or "")[:10] }}</td>
+      <td><form method="post" action="/jobs/{{ j.id }}/applied"><input type="hidden" name="applied" value="true"><button class="small">Mark applied</button></form></td>
+    </tr>
+    {% else %}<tr><td colspan="7" class="muted">Nothing here yet. Jobs appear after a search emails them to you.</td></tr>{% endfor %}
+  </table></div>
+</section>
+{% endblock %}

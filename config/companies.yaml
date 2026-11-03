@@ -1,0 +1,62 @@
+# Top 50 companies hiring Business Analysts / Product Managers in India.
+# Each entry points at the API behind the company's OFFICIAL careers page.
+# ats: greenhouse | lever | smartrecruiters | workday | oracle | amazon | atlassian | browser
+# Set `enabled: false` to skip a company. Run `python -m jobagent check` to test every entry.
+
+companies:
+  # ---- Big tech / product MNCs with large India centres
+  - {name: Amazon, ats: amazon}
+  - {name: Microsoft, ats: browser, url: "https://apply.careers.microsoft.com/careers?query={query}&location=India&sort_by=timestamp", link_pattern: "/careers/job/"}
+  - {name: Google, ats: browser, url: "https://www.google.com/about/careers/applications/jobs/results/?q=%22{query}%22&location=India&sort_by=date", link_pattern: "jobs/results/\\d+"}
+  - {name: Adobe, ats: workday, host: adobe.wd5.myworkdayjobs.com, tenant: adobe, site: external_experienced}
+  - {name: Salesforce, ats: workday, host: salesforce.wd12.myworkdayjobs.com, tenant: salesforce, site: External_Career_Site}
+  - {name: NVIDIA, ats: workday, host: nvidia.wd5.myworkdayjobs.com, tenant: nvidia, site: NVIDIAExternalCareerSite}
+  - {name: Cisco, ats: workday, host: cisco.wd5.myworkdayjobs.com, tenant: cisco, site: Cisco_Careers}
+  - {name: HP, ats: workday, host: hp.wd5.myworkdayjobs.com, tenant: hp, site: ExternalCareerSite}
+  - {name: Workday, ats: workday, host: workday.wd5.myworkdayjobs.com, tenant: workday, site: Workday}
+  - {name: Samsung, ats: workday, host: sec.wd3.myworkdayjobs.com, tenant: sec, site: Samsung_Careers}
+  - {name: Philips, ats: workday, host: philips.wd3.myworkdayjobs.com, tenant: philips, site: jobs-and-careers}
+  - {name: Atlassian, ats: atlassian}
+  - {name: ServiceNow, ats: smartrecruiters, slug: ServiceNow}
+  # Uber's site ignores the query and lists newest-first, so scan the latest 200 postings.
+  - {name: Uber, ats: browser, url: "https://jobs.uber.com/en/jobs?page={page}&pagesize=50", pages: 4, link_pattern: "/jobs/\\d+"}
+  - {name: Databricks, ats: greenhouse, slug: databricks}
+  - {name: Stripe, ats: greenhouse, slug: stripe}
+  - {name: Okta, ats: greenhouse, slug: okta}
+  - {name: Rubrik, ats: greenhouse, slug: rubrik}
+  - {name: Twilio, ats: greenhouse, slug: twilio}
+  - {name: Zscaler, ats: greenhouse, slug: zscaler}
+  - {name: MongoDB, ats: greenhouse, slug: mongodb}
+  - {name: Airbnb, ats: greenhouse, slug: airbnb}
+  - {name: Bosch, ats: smartrecruiters, slug: BoschGroup}
+  - {name: Target, ats: workday, host: target.wd5.myworkdayjobs.com, tenant: target, site: targetcareers}
+
+  # ---- Banking, payments, consulting (huge BA demand)
+  - {name: JPMorgan Chase, ats: oracle, host: jpmc.fa.oraclecloud.com, site_number: CX_1001, location_id: "300000000289360"}
+  - {name: Goldman Sachs, ats: browser, url: "https://higher.gs.com/results?search={query}&location=India&sort=RECENT", link_pattern: "/roles/\\d+", india_in_listing: true}
+  - {name: Citi, ats: workday, host: citi.wd5.myworkdayjobs.com, tenant: citi, site: "2"}
+  - {name: Barclays, ats: workday, host: barclays.wd3.myworkdayjobs.com, tenant: barclays, site: External_Career_Site_Barclays}
+  - {name: Wells Fargo, ats: workday, host: wf.wd1.myworkdayjobs.com, tenant: wf, site: WellsFargoJobs}
+  - {name: Mastercard, ats: workday, host: mastercard.wd1.myworkdayjobs.com, tenant: mastercard, site: CorporateCareers}
+  - {name: Wise, ats: greenhouse, slug: wise}
+  - {name: Accenture, ats: workday, host: accenture.wd103.myworkdayjobs.com, tenant: accenture, site: AccentureCareers}
+  - {name: PwC, ats: workday, host: pwc.wd3.myworkdayjobs.com, tenant: pwc, site: Global_Experienced_Careers}
+  - {name: Thoughtworks, ats: greenhouse, slug: thoughtworks}
+
+  # ---- Indian product companies / unicorns
+  - {name: PhonePe, ats: smartrecruiters, slug: PHONEPELIMITED}
+  - {name: Razorpay, ats: greenhouse, slug: razorpaysoftwareprivatelimited}
+  - {name: Swiggy, ats: smartrecruiters, slug: swiggy}
+  - {name: Paytm, ats: lever, slug: paytm}
+  - {name: Meesho, ats: lever, slug: meesho}
+  - {name: CRED, ats: lever, slug: cred}
+  - {name: Groww, ats: greenhouse, slug: groww}
+  - {name: Freshworks, ats: smartrecruiters, slug: Freshworks}
+  - {name: Zeta, ats: lever, slug: zeta}
+  - {name: InMobi, ats: greenhouse, slug: inmobi}
+  - {name: slice, ats: greenhouse, slug: slice}
+  - {name: Druva, ats: greenhouse, slug: druva}
+  - {name: HighRadius, ats: greenhouse, slug: highradius}
+  - {name: Mindtickle, ats: lever, slug: mindtickle}
+  - {name: FamPay, ats: lever, slug: fampay}
+  - {name: Porter, ats: lever, slug: porter}

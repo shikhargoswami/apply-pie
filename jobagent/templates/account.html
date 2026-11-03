@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="grid" style="align-items:start">
+  <section class="card">
+    <h2>Account</h2>
+    <form method="post" action="/account" style="display:grid; gap:12px">
+      <div><label>Name</label><input name="name" value="{{ user.name or '' }}"></div>
+      <div><label>Login email</label><input name="email" type="email" value="{{ user.email }}" required></div>
+      <div class="muted">Role: {{ "Admin" if user.is_admin else "Member" }} &middot; member since {{ (user.created_at or "")[:10] }}</div>
+      <div><button>Save</button></div>
+    </form>
+    <form method="post" action="/account/testmail" style="margin-top:12px">
+      <button class="secondary">Send test email</button> <span class="muted">to {{ s.email_to or user.email }}</span>
+    </form>
+  </section>
+  <section class="card">
+    <h2>Change password</h2>
+    <form method="post" action="/account/password" style="display:grid; gap:12px">
+      <div><label>Current password</label><input name="current" type="password" required></div>
+      <div><label>New password (8+ characters)</label><input name="new" type="password" minlength="8" required></div>
+      <div><label>Confirm new password</label><input name="confirm" type="password" minlength="8" required></div>
+      <div><button>Change password</button></div>
+    </form>
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,71 @@
+from conftest import signup
+
+
+def test_health_reports_env_and_version(client):
+    body = client.get("/healthz").json()
+    assert body["ok"] and body["env"] == "test" and body["version"]
+
+
+def test_first_visit_goes_to_signup_and_first_user_is_admin(client, db):
+    assert client.get("/login", follow_redirects=False).headers["location"] == "/signup"
+    signup(client)
+    assert db.get_user_by_email("a@example.com")["is_admin"]
+
+
+def test_logged_out_page_offers_create_account(client):
+    signup(client)
+    client.post("/logout")
+    page = client.get("/login")
+    assert page.status_code == 200
+    assert 'href="/signup"' in page.text and "Create an account" in page.text
+
+
+def test_second_signup_is_open_and_not_admin(client, db):
+    signup(client)
+    client.post("/logout")
+    signup(client, email="b@example.com")
+    assert not db.get_user_by_email("b@example.com")["is_admin"]
+
+
+def test_signup_can_be_closed(client, monkeypatch):
+    signup(client)
+    client.post("/logout")
+    monkeypatch.setenv("ALLOW_SIGNUP", "0")
+    assert client.get("/signup").url.path == "/login"
+    assert 'href="/signup"' not in client.get("/login").text
+
+
+def test_signup_validation(client, db):
+    signup(client)
+    client.post("/logout")
+    client.post("/signup", data={"email": "a@example.com", "password": "secret123", "confirm": "secret123"})
+    client.post("/signup", data={"email": "c@example.com", "password": "short", "confirm": "short"})
+    assert db.user_count() == 1
+
+
+def test_login_logout_and_protected_pages(client):
+    signup(client)
+    client.post("/logout")
+    assert client.get("/jobs").url.path == "/login"
+    assert client.post("/login", data={"email": "a@example.com", "password": "nope1234"}).url.path == "/login"
+    assert client.post("/login", data={"email": "a@example.com", "password": "secret123"}).url.path == "/jobs"
+
+
+def test_users_cannot_see_each_others_applications(client, db):
+    signup(client)
+    a = db.get_user_by_email("a@example.com")
+    db.add_manual_application(a["id"], "Acme", "Secret PM Role", "https://x", None, "Applied", "")
+    client.post("/logout")
+    signup(client, email="b@example.com")
+    assert "Secret PM Role" not in client.get("/applied").text
+
+
+def test_dismiss_never_redirects_off_site(client):
+    signup(client)
+    r = client.post("/notifications/dismiss", headers={"referer": "https://evil.example/x"}, follow_redirects=False)
+    assert "evil" not in r.headers["location"]
+
+
+def test_non_prod_badge(client):
+    signup(client)
+    assert "TEST" in client.get("/jobs").text

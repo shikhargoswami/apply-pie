@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="card">
+  <h2>Search settings</h2>
+  <form method="post" action="/settings">
+    <div class="grid">
+      <div><label>Job roles (comma separated)</label><input name="roles" value="{{ s.roles|join(', ') }}" required></div>
+      <div><label>Your years of experience</label><input name="years_experience" type="number" step="0.5" min="0" value="{{ s.years_experience }}" required></div>
+      <div><label>Experience tolerance (months)</label><input name="tolerance_months" type="number" min="0" max="24" value="{{ s.tolerance_months }}"></div>
+      <div><label>Ignore jobs older than (days)</label><input name="max_age_days" type="number" min="1" value="{{ s.max_age_days }}"></div>
+      <div><label>Send report to (email)</label><input name="email_to" type="email" value="{{ s.email_to }}"></div>
+      <div><label>Daily email hour (IST, 0-23)</label><input name="run_hour" type="number" min="0" max="23" value="{{ s.run_hour }}"></div>
+      <div><label>Your name</label><input name="candidate_name" value="{{ s.candidate_name }}"></div>
+      <div><label>Current / previous title</label><input name="current_title" value="{{ s.current_title }}"></div>
+    </div>
+    <div style="margin-top:12px"><label>Experience overview (one line, used in the referral message)</label><input name="experience_summary" value="{{ s.experience_summary }}"></div>
+    <div style="margin-top:12px">
+      <label>LinkedIn referral message &mdash; placeholders: {referrer} {role} {company} {link} {job_id} {years} {name} {current_title} {experience_summary}</label>
+      <textarea name="message_template">{{ s.message_template }}</textarea>
+    </div>
+    <div class="row" style="margin-top:12px; justify-content:space-between">
+      <div style="display:grid; gap:6px">
+        <label style="margin:0; display:flex; gap:6px; align-items:center; color:var(--ink); font-weight:400"><input type="checkbox" name="daily_email" value="true" style="width:auto" {% if s.daily_email %}checked{% endif %}> Email me new jobs every day</label>
+        <label style="margin:0; display:flex; gap:6px; align-items:center; color:var(--ink); font-weight:400"><input type="checkbox" name="include_unknown_experience" value="true" style="width:auto" {% if s.include_unknown_experience %}checked{% endif %}> Also include jobs that don't state experience</label>
+      </div>
+      <button>Save settings</button>
+    </div>
+  </form>
+</section>
+
+<section class="card">
+  <h2>Search history</h2>
+  <table>
+    <tr><th>Started (UTC)</th><th>Status</th><th>New jobs</th><th>Report</th><th class="hide-sm">Note</th></tr>
+    {% for r in runs %}
+    <tr>
+      <td>{{ r.started_at[:16].replace("T", " ") }}</td>
+      <td><span class="pill {{ r.status }}">{{ r.status }}</span></td>
+      <td>{{ r.new_jobs if r.new_jobs is not none else "–" }}</td>
+      <td>{% if r.report %}<a href="/reports/{{ r.report }}">{{ r.report }}</a>{% endif %}</td>
+      <td class="muted hide-sm">{{ r.message or "" }}</td>
+    </tr>
+    {% else %}<tr><td colspan="5" class="muted">No searches yet.</td></tr>{% endfor %}
+  </table>
+</section>
+{% endblock %}

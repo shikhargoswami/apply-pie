@@ -1,0 +1,9 @@
+{$PROD_DOMAIN} {
+	encode gzip
+	reverse_proxy app:8000
+}
+
+{$DEV_DOMAIN} {
+	encode gzip
+	reverse_proxy app-dev:8000
+}

@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block refresh %}{% if checking or running %}<meta http-equiv="refresh" content="8">{% endif %}{% endblock %}
+{% block content %}
+<section class="card">
+  <h2>Add a company</h2>
+  <p class="muted" style="margin-top:0">The careers site is checked first. The company joins the daily search only once real jobs can be pulled from it.
+    You'll get a notification here and by email either way. A careers URL makes detection much more reliable.</p>
+  <form method="post" action="/companies/add" class="grid" style="align-items:end">
+    <div><label>Company name</label><input name="name" required placeholder="e.g. Zomato"></div>
+    <div style="grid-column: span 2"><label>Careers page or any job link (optional)</label><input name="url" placeholder="https://company.com/careers"></div>
+    <div><button>Check &amp; add</button></div>
+  </form>
+</section>
+
+{% set pending = companies|selectattr("status", "in", ["checking", "needs_confirmation", "failed"])|list %}
+{% if pending %}
+<section class="card">
+  <h2>Being added</h2>
+  <table>
+    <tr><th>Company</th><th>Status</th><th>Details</th><th></th></tr>
+    {% for c in pending %}
+    <tr>
+      <td><b>{{ c.name }}</b>{% if c.input_url %}<div class="muted" style="word-break:break-all">{{ c.input_url }}</div>{% endif %}</td>
+      <td><span class="pill {{ c.status }}">{{ {"checking": "Checking…", "needs_confirmation": "Confirm", "failed": "Not added"}[c.status] }}</span></td>
+      <td>
+        {{ c.message or "" }}
+        {% if c.status == "needs_confirmation" %}
+        <form method="post" action="/companies/{{ c.id }}/confirm" style="margin-top:8px">
+          {% for o in c.options %}
+          <label style="display:flex; gap:8px; align-items:flex-start; color:var(--ink); font-weight:400; margin:6px 0">
+            <input type="radio" name="option" value="{{ loop.index0 }}" style="width:auto; margin-top:3px" {% if loop.first %}checked{% endif %}>
+            <span><b>{{ o.label }}</b><br><span class="muted">{{ o.samples|join(" · ") }}</span></span>
+          </label>
+          {% endfor %}
+          <button class="small">This is the right one</button>
+        </form>
+        {% endif %}
+      </td>
+      <td>
+        {% if c.status != "checking" and (user.is_admin or c.added_by == user.id) %}
+        <form method="post" action="/companies/{{ c.id }}/retry" style="display:grid; gap:6px; min-width:220px">
+          <input name="url" placeholder="Careers URL to try" value="{{ c.input_url or '' }}">
+          <button class="small secondary">Re-check</button>
+        </form>
+        <form method="post" action="/companies/{{ c.id }}/delete" style="margin-top:6px"><button class="small danger">Remove</button></form>
+        {% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+</section>
+{% endif %}
+
+{% set live = companies|selectattr("status", "equalto", "active")|list %}
+<section class="card">
+  <h2>In the search ({{ live|selectattr("enabled")|list|length }} active{% if live|rejectattr("enabled")|list %}, {{ live|rejectattr("enabled")|list|length }} paused{% endif %})</h2>
+  <div class="scroll"><table>
+    <tr><th>Company</th><th>Source</th><th>Last search</th><th class="hide-sm">Added</th><th></th></tr>
+    {% for c in live %}
+    <tr>
+      <td><b>{{ c.name }}</b>{% if not c.enabled %} <span class="pill muted">paused</span>{% endif %}</td>
+      <td class="muted">{{ describe(c.config) }}</td>
+      <td>{% if c.last_error %}<span class="error" title="{{ c.last_error }}">failed</span>
+          {% elif c.last_found is not none %}<span class="ok">{{ c.last_found }} matching</span>
+          {% else %}<span class="muted">not searched yet</span>{% endif %}</td>
+      <td class="hide-sm muted">{{ "built-in" if c.origin == "builtin" else "added " ~ (c.created_at or "")[:10] }}</td>
+      <td class="row" style="flex-wrap:nowrap">
+        {% if user.is_admin or c.added_by == user.id %}
+        <form method="post" action="/companies/{{ c.id }}/toggle"><button class="small secondary">{{ "Pause" if c.enabled else "Resume" }}</button></form>
+        {% if c.origin == "user" or user.is_admin %}<form method="post" action="/companies/{{ c.id }}/delete" onsubmit="return confirm('Remove {{ c.name }} from the search?')"><button class="small danger">Remove</button></form>{% endif %}
+        {% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </table></div>
+</section>
+{% endblock %}

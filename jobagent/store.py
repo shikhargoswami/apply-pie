@@ -1,0 +1,330 @@
+"""SQLite store: users, the jobs each user has been sent / applied to, companies, runs, notifications."""
+from __future__ import annotations
+
+import json
+import sqlite3
+from contextlib import contextmanager
+from datetime import datetime, timezone
+
+from .config import DATA_DIR, DEFAULTS, SETTINGS_FILE, load_seed_companies
+from .models import Job
+
+DB_PATH = DATA_DIR / "jobagent.db"
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS users (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    email TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL, name TEXT,
+    is_admin INTEGER DEFAULT 0, settings TEXT, created_at TEXT
+);
+CREATE TABLE IF NOT EXISTS user_jobs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL, key TEXT NOT NULL,
+    company TEXT, title TEXT, url TEXT, location TEXT,
+    posted_at TEXT, experience TEXT, priority TEXT,
+    first_seen TEXT, emailed_at TEXT,
+    applied_at TEXT, app_status TEXT, notes TEXT, source TEXT DEFAULT 'agent',
+    UNIQUE (user_id, key)
+);
+CREATE TABLE IF NOT EXISTS companies (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL, ats TEXT, config TEXT,
+    status TEXT NOT NULL,          -- active | checking | needs_confirmation | failed
+    enabled INTEGER DEFAULT 1, origin TEXT, added_by INTEGER, input_url TEXT,
+    created_at TEXT, checked_at TEXT, message TEXT, options TEXT,
+    last_found INTEGER, last_error TEXT
+);
+CREATE TABLE IF NOT EXISTS runs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    started_at TEXT, finished_at TEXT, status TEXT,
+    new_jobs INTEGER, report TEXT, sources TEXT, message TEXT, user_id INTEGER
+);
+CREATE TABLE IF NOT EXISTS notifications (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER, created_at TEXT, level TEXT, message TEXT, read INTEGER DEFAULT 0
+);
+"""
+
+APP_STATUSES = ["Applied", "Referral requested", "Interviewing", "Offer", "Rejected", "Withdrawn"]
+
+
+def now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+@contextmanager
+def connect():
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(DB_PATH, timeout=30)
+    con.row_factory = sqlite3.Row
+    try:
+        yield con
+        con.commit()
+    finally:
+        con.close()
+
+
+def init_db() -> None:
+    with connect() as con:
+        con.executescript(SCHEMA)
+        cols = {r["name"] for r in con.execute("PRAGMA table_info(runs)")}
+        if "user_id" not in cols:  # databases created before accounts existed
+            con.execute("ALTER TABLE runs ADD COLUMN user_id INTEGER")
+        if con.execute("SELECT COUNT(*) FROM companies").fetchone()[0] == 0:
+            ts = now_iso()
+            con.executemany(
+                "INSERT INTO companies (name, ats, config, status, origin, created_at, checked_at, message) "
+                "VALUES (?,?,?, 'active', 'builtin', ?, ?, 'Built-in source')",
+                [(c["name"], c["ats"], json.dumps(c), ts, ts) for c in load_seed_companies()])
+
+
+def _row(r) -> dict | None:
+    return dict(r) if r else None
+
+
+# ---------------------------------------------------------------- users
+
+def user_count() -> int:
+    with connect() as con:
+        return con.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+
+
+def create_user(email: str, password_hash: str, name: str) -> int:
+    with connect() as con:
+        first = con.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0
+        settings = dict(DEFAULTS)
+        if first and SETTINGS_FILE.exists():  # carry over pre-accounts settings
+            settings.update(json.loads(SETTINGS_FILE.read_text()))
+        settings["email_to"] = settings.get("email_to") or email
+        if name and not settings.get("candidate_name"):
+            settings["candidate_name"] = name
+        uid = con.execute(
+            "INSERT INTO users (email, password_hash, name, is_admin, settings, created_at) VALUES (?,?,?,?,?,?)",
+            (email, password_hash, name, int(first), json.dumps(settings), now_iso())).lastrowid
+        if first:
+            _adopt_legacy_history(con, uid)
+        return uid
+
+
+def _adopt_legacy_history(con, uid: int) -> None:
+    """Jobs sent before accounts existed belong to the first account."""
+    if con.execute("SELECT name FROM sqlite_master WHERE name='seen_jobs'").fetchone():
+        con.execute(
+            "INSERT OR IGNORE INTO user_jobs (user_id, key, company, title, url, location, posted_at, experience, "
+            "priority, first_seen, emailed_at) SELECT ?, key, company, title, url, location, posted_at, experience, "
+            "priority, first_seen, emailed_at FROM seen_jobs", (uid,))
+        con.execute("DROP TABLE seen_jobs")
+    con.execute("UPDATE runs SET user_id=? WHERE user_id IS NULL", (uid,))
+
+
+def get_user(uid: int) -> dict | None:
+    with connect() as con:
+        return _row(con.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone())
+
+
+def get_user_by_email(email: str) -> dict | None:
+    with connect() as con:
+        return _row(con.execute("SELECT * FROM users WHERE email=?", (email.lower(),)).fetchone())
+
+
+def all_users() -> list[dict]:
+    with connect() as con:
+        return [dict(r) for r in con.execute("SELECT * FROM users ORDER BY id")]
+
+
+def update_user(uid: int, **fields) -> None:
+    if not fields:
+        return
+    with connect() as con:
+        con.execute(f"UPDATE users SET {', '.join(f'{k}=?' for k in fields)} WHERE id=?", (*fields.values(), uid))
+
+
+def user_settings(user: dict) -> dict:
+    s = dict(DEFAULTS)
+    s.update(json.loads(user.get("settings") or "{}"))
+    return s
+
+
+def save_user_settings(uid: int, updates: dict) -> dict:
+    s = user_settings(get_user(uid))
+    s.update(updates)
+    update_user(uid, settings=json.dumps(s))
+    return s
+
+
+# ---------------------------------------------------------------- jobs per user
+
+def seen_keys(uid: int) -> set[str]:
+    with connect() as con:
+        return {r["key"] for r in con.execute("SELECT key FROM user_jobs WHERE user_id=?", (uid,))}
+
+
+def mark_sent(uid: int, jobs: list[Job], emailed: bool) -> None:
+    ts = now_iso()
+    with connect() as con:
+        con.executemany(
+            "INSERT OR IGNORE INTO user_jobs (user_id, key, company, title, url, location, posted_at, experience, "
+            "priority, first_seen, emailed_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            [(uid, j.key, j.company, j.title, j.url, j.location,
+              j.posted_at.isoformat() if j.posted_at else None, j.exp_text, j.priority,
+              ts, ts if emailed else None) for j in jobs])
+
+
+def user_jobs(uid: int, applied: bool | None = None, limit: int = 500) -> list[dict]:
+    where = "user_id=?" + {None: "", True: " AND applied_at IS NOT NULL", False: " AND applied_at IS NULL"}[applied]
+    order = "applied_at DESC" if applied else "first_seen DESC, priority ASC, posted_at DESC"
+    with connect() as con:
+        return [dict(r) for r in con.execute(
+            f"SELECT * FROM user_jobs WHERE {where} ORDER BY {order} LIMIT ?", (uid, limit))]
+
+
+def set_applied(uid: int, job_id: int, applied: bool) -> None:
+    with connect() as con:
+        if applied:
+            con.execute("UPDATE user_jobs SET applied_at=COALESCE(applied_at, ?), app_status=COALESCE(app_status, "
+                        "'Applied') WHERE id=? AND user_id=?", (now_iso(), job_id, uid))
+        else:
+            con.execute("UPDATE user_jobs SET applied_at=NULL, app_status=NULL WHERE id=? AND user_id=?",
+                        (job_id, uid))
+
+
+def update_application(uid: int, job_id: int, status: str, notes: str, applied_on: str | None) -> None:
+    with connect() as con:
+        con.execute("UPDATE user_jobs SET app_status=?, notes=?, applied_at=COALESCE(?, applied_at) "
+                    "WHERE id=? AND user_id=?", (status, notes, applied_on or None, job_id, uid))
+
+
+def add_manual_application(uid: int, company: str, title: str, url: str, applied_on: str | None,
+                           status: str, notes: str) -> None:
+    key = f"{company.lower()}|{url or title.lower()}"
+    with connect() as con:
+        con.execute(
+            "INSERT INTO user_jobs (user_id, key, company, title, url, first_seen, applied_at, app_status, notes, source) "
+            "VALUES (?,?,?,?,?,?,?,?,?, 'manual') ON CONFLICT(user_id, key) DO UPDATE SET "
+            "applied_at=excluded.applied_at, app_status=excluded.app_status, notes=excluded.notes",
+            (uid, key, company, title, url, now_iso(), applied_on or now_iso(), status, notes))
+
+
+def delete_job(uid: int, job_id: int) -> None:
+    with connect() as con:
+        con.execute("DELETE FROM user_jobs WHERE id=? AND user_id=? AND source='manual'", (job_id, uid))
+
+
+# ---------------------------------------------------------------- companies
+
+def _company(r) -> dict:
+    d = dict(r)
+    d["config"] = json.loads(d["config"]) if d["config"] else None
+    d["options"] = json.loads(d["options"]) if d["options"] else []
+    return d
+
+
+def list_companies() -> list[dict]:
+    with connect() as con:
+        return [_company(r) for r in con.execute(
+            "SELECT * FROM companies ORDER BY CASE status WHEN 'needs_confirmation' THEN 0 WHEN 'checking' THEN 1 "
+            "WHEN 'failed' THEN 2 ELSE 3 END, origin DESC, name COLLATE NOCASE")]
+
+
+def get_company(cid: int) -> dict | None:
+    with connect() as con:
+        r = con.execute("SELECT * FROM companies WHERE id=?", (cid,)).fetchone()
+        return _company(r) if r else None
+
+
+def find_company_by_name(name: str) -> dict | None:
+    with connect() as con:
+        r = con.execute("SELECT * FROM companies WHERE lower(name)=lower(?)", (name.strip(),)).fetchone()
+        return _company(r) if r else None
+
+
+def pipeline_companies() -> list[dict]:
+    """Only verified, enabled companies are searched."""
+    with connect() as con:
+        return [json.loads(r["config"]) for r in con.execute(
+            "SELECT config FROM companies WHERE status='active' AND enabled=1 ORDER BY id")]
+
+
+def add_pending_company(name: str, url: str, uid: int) -> int:
+    with connect() as con:
+        return con.execute(
+            "INSERT INTO companies (name, status, origin, added_by, input_url, created_at, message) "
+            "VALUES (?, 'checking', 'user', ?, ?, ?, 'Checking the careers site...')",
+            (name.strip(), uid, url.strip() or None, now_iso())).lastrowid
+
+
+def update_company(cid: int, **fields) -> None:
+    for k in ("config", "options"):
+        if k in fields and not isinstance(fields[k], str) and fields[k] is not None:
+            fields[k] = json.dumps(fields[k])
+    with connect() as con:
+        con.execute(f"UPDATE companies SET {', '.join(f'{k}=?' for k in fields)} WHERE id=?", (*fields.values(), cid))
+
+
+def delete_company(cid: int) -> None:
+    with connect() as con:
+        con.execute("DELETE FROM companies WHERE id=?", (cid,))
+
+
+def record_source_health(results: list[dict]) -> None:
+    with connect() as con:
+        con.executemany("UPDATE companies SET last_found=?, last_error=? WHERE name=? AND status='active'",
+                        [(r["found"], r["error"] or None, r["company"]) for r in results])
+
+
+# ---------------------------------------------------------------- runs
+
+def start_run(uid: int) -> int:
+    with connect() as con:
+        return con.execute("INSERT INTO runs (started_at, status, user_id) VALUES (?, 'running', ?)",
+                           (now_iso(), uid)).lastrowid
+
+
+def finish_run(run_id: int, status: str, new_jobs: int, report: str | None, sources: list[dict], message: str = ""):
+    with connect() as con:
+        con.execute("UPDATE runs SET finished_at=?, status=?, new_jobs=?, report=?, sources=?, message=? WHERE id=?",
+                    (now_iso(), status, new_jobs, report, json.dumps(sources), message, run_id))
+
+
+def recent_runs(uid: int, limit: int = 15) -> list[dict]:
+    with connect() as con:
+        rows = con.execute("SELECT * FROM runs WHERE user_id=? ORDER BY id DESC LIMIT ?", (uid, limit)).fetchall()
+    out = []
+    for r in rows:
+        d = dict(r)
+        d["sources"] = json.loads(d["sources"]) if d["sources"] else []
+        out.append(d)
+    return out
+
+
+def run_report_owner(report: str) -> int | None:
+    with connect() as con:
+        r = con.execute("SELECT user_id FROM runs WHERE report=?", (report,)).fetchone()
+        return r["user_id"] if r else None
+
+
+def mark_stale_runs_failed() -> None:
+    """A run left 'running' means the process died mid-run (e.g. a redeploy)."""
+    with connect() as con:
+        con.execute("UPDATE runs SET status='interrupted' WHERE status='running'")
+        con.execute("UPDATE companies SET status='failed', message='Check interrupted by a restart; retry it.' "
+                    "WHERE status='checking'")
+
+
+# ---------------------------------------------------------------- notifications
+
+def notify(uid: int, message: str, level: str = "info") -> None:
+    with connect() as con:
+        con.execute("INSERT INTO notifications (user_id, created_at, level, message) VALUES (?,?,?,?)",
+                    (uid, now_iso(), level, message))
+
+
+def unread_notifications(uid: int) -> list[dict]:
+    with connect() as con:
+        return [dict(r) for r in con.execute(
+            "SELECT * FROM notifications WHERE user_id=? AND read=0 ORDER BY id DESC LIMIT 10", (uid,))]
+
+
+def dismiss_notifications(uid: int) -> None:
+    with connect() as con:
+        con.execute("UPDATE notifications SET read=1 WHERE user_id=?", (uid,))

@@ -1,0 +1,125 @@
+# Job Agent
+
+Every day (default **7 PM IST**) this agent checks the **official careers sites** of the companies on your list,
+keeps only **new** jobs that match your role and experience (nothing already sent is ever repeated), and **emails you an Excel sheet**:
+
+| Priority | Job Role | Company | Job Link | Posted Date | Experience Required | Location | LinkedIn Referral Message |
+|---|---|---|---|---|---|---|---|
+
+- **Priority**: P1 = posted < 24h, P2 = 24–48h, P3 = older, P4 = date not shown. The sheet is sorted with the freshest jobs on top.
+- **Experience filter**: your experience must be within **±6 months** of what the job asks for.
+  For "2–4 yrs" a 3-year candidate matches. For "3+ yrs" or "minimum 3 yrs" you match only between 2.5 and 3.5 years.
+- **LinkedIn message**: a short referral request with a one-line overview of your experience. The template is editable.
+- A **Source Status** sheet, and the email, list any company site that couldn't be checked that day.
+
+## Website
+
+| Tab | What it does |
+|---|---|
+| **Jobs** | Jobs sent to you that you haven't applied to. "Mark applied" moves a job to Applied. Run a search now, or preview without emailing. |
+| **Applied** | Your applications, each with a date, status (Applied, Referral requested, Interviewing, Offer, Rejected, Withdrawn) and notes. You can also add applications you found elsewhere. |
+| **Companies** | Every company in the search, its last result, and pause/remove controls. **Add a company** here (see below). |
+| **Settings** | Roles, years of experience, tolerance, email address, daily hour, profile and referral template, plus search history with Excel downloads. |
+| **Account** | Name, login email, password. |
+
+**Accounts.** Anyone can create an account from the login page. The first account becomes the admin. Set `ALLOW_SIGNUP=0` to close sign-up.
+Each user has their own settings, emailed-job history, applied list and reports. The company list is shared.
+One search per hour serves every user due at that hour.
+
+### Adding a company
+
+1. On the Companies tab, enter the company name and, ideally, its careers page or any job link.
+2. The company is **not** searched yet. A background check works out how to read its jobs, in this order:
+   - the link itself is a hiring-platform board (Workday, Greenhouse, Lever, Ashby, SmartRecruiters, Oracle);
+   - the careers page links to one of those platforms (most custom careers pages do);
+   - the company name matches a board on Greenhouse, Lever, Ashby or SmartRecruiters;
+   - the careers page can be read directly with headless Chrome.
+3. It then **pulls real jobs** from that source. Results:
+   - **Verified**: added to the search from the next run. You get a notification (on the site and by email) with sample job titles and how many current India jobs match your roles.
+   - **Confirm**: the match came only from the company's name, which could belong to a different company. Pick the right board from the sample jobs shown and it's added.
+   - **Not added**: you're told what was tried. Re-check with a better URL (the page that lists the jobs, or a single job link).
+
+## Run it locally
+
+```bash
+make install                         # venv, dependencies, Chromium, git hooks
+cp .env.example .env                 # Gmail address + App Password
+make run                             # http://localhost:8000 with auto-reload; no daily emails
+make check                           # lint + tests (same as CI)
+```
+
+CLI:
+
+```bash
+python -m jobagent check                     # test all active sources, show matches per company
+python -m jobagent run --no-email            # build reports only (nothing is marked as sent)
+python -m jobagent run                       # full run + email for every user
+python -m jobagent run --user me@x.com --only Meesho Adobe
+python -m jobagent testmail --to me@x.com    # check SMTP settings
+```
+
+## How it gets past blocked sites
+
+1. **Use the official careers APIs.** Most careers pages are front-ends for a hiring platform (Workday, Greenhouse,
+   Lever, Ashby, SmartRecruiters, Oracle). The agent calls the same public JSON endpoints those pages use. They're
+   built for public listings and rarely sit behind bot protection.
+2. **Behave like a polite browser.** Real browser headers, a delay between requests to the same site, retries with exponential backoff, and `Retry-After` is honoured.
+3. **Fall back to a real headless browser.** If a site answers 401/403/429, the request is replayed from inside a real
+   Chromium page on that careers site. Fully JavaScript-rendered sites (Microsoft, Google, Goldman Sachs, Uber) are read with Chromium directly.
+
+It does not solve CAPTCHAs or log in anywhere. If a site still blocks it, the failure appears in the email and on the Companies tab.
+
+## Environments and releases
+
+| Environment | Where | Data | Daily emails | Deployed from |
+|---|---|---|---|---|
+| **local** | `make run` on your machine | `data/` | off | your working tree |
+| **dev** | https://dev.130-210-18-191.sslip.io | server `~/jobagent/data-dev` | off (manual runs only; emails tagged `[DEV]`) | any commit |
+| **prod** | https://130-210-18-191.sslip.io | server `~/jobagent/data` | on | `main` only |
+
+Both hosted sites run on one Oracle Cloud Always Free VM as separate containers (`deploy/stack/docker-compose.yml`)
+behind Caddy, which gets free HTTPS certificates. Secrets live in `.env.dev` and `.env.prod`, which are never committed.
+
+**Workflow**
+
+```bash
+git switch -c feature/xyz dev       # 1. branch off dev
+# ... code, `make run`, `make check` ...
+git commit -am "Add xyz"
+make deploy-dev                     # 2. try it on the dev site (real server, separate data)
+git switch dev && git merge --no-ff feature/xyz && git push
+git switch main && git merge --no-ff dev && git push    # 3. release
+make deploy-prod                    # 4. ship; tagged vYYYY.MM.DD.HHMM
+make rollback TAG=v2026.11.03.1530  # if needed
+```
+
+`deploy.sh` refuses uncommitted code and only ships `main` to prod. It runs lint and tests on the exact commit
+being shipped and backs up the prod database first. It then waits for `/healthz` to report the new version,
+and rolls back automatically if that fails. Accounts and history on the server are never overwritten.
+
+Other commands: `make status`, `make logs-prod`, `make logs-dev`, `make backup` (DB backups keep the newest 20 in
+`~/jobagent/data/backups`).
+
+New server? Edit `deploy/hosts.env`; `deploy/setup-server.sh` installs Docker, firewall rules and swap on the first deploy.
+
+## Project layout
+
+```
+jobagent/
+  sources.py    one adapter per careers platform
+  detect.py     new-company detection + verification
+  http.py       polite HTTP client: headers, throttling, retries, browser fallback
+  browser.py    headless Chromium helpers
+  matching.py   role-title, India-location, experience (±6 months) and date parsing
+  pipeline.py   run: fetch once → per-user filter → dedupe → prioritise → Excel → email
+  report.py     Excel sheet + LinkedIn referral message
+  mailer.py     SMTP / Brevo email
+  store.py      SQLite: users, jobs/applications, companies, runs, notifications
+  auth.py       password hashing, session secret
+  web.py        FastAPI website + hourly scheduler
+  templates/    pages (Jobs, Applied, Companies, Settings, Account, login/sign-up)
+config/companies.yaml   built-in list, loaded into the database on first start
+tests/                  pytest suite (offline; never sends email)
+deploy/                 deploy.sh, server stack (compose + Caddy), hosts, DB backup
+.github/workflows/      CI: lint, tests, Docker build
+```

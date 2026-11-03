@@ -1,0 +1,12 @@
+.git
+.venv
+.vscode
+data
+data-dev
+.env
+.env.*
+tests
+deploy
+**/__pycache__
+.pytest_cache
+.ruff_cache
