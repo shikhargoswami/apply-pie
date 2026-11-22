@@ -76,8 +76,8 @@ It does not solve CAPTCHAs or log in anywhere. If a site still blocks it, the fa
 | Environment | Where | Data | Daily emails | Deployed from |
 |---|---|---|---|---|
 | **local** | `make run` on your machine | `data/` | off | your working tree |
-| **dev** | https://dev.130-210-18-191.sslip.io | server `~/jobagent/data-dev` | off (manual runs only; emails tagged `[DEV]`) | any commit |
-| **prod** | https://130-210-18-191.sslip.io | server `~/jobagent/data` | on | `main` only |
+| **dev** | https://dev.applypie.in | server `~/jobagent/data-dev` | off (manual runs only; emails tagged `[DEV]`) | any commit |
+| **prod** | https://applypie.in | server `~/jobagent/data` | on | `main` only |
 
 Both hosted sites run on one Oracle Cloud Always Free VM as separate containers (`deploy/stack/docker-compose.yml`)
 behind Caddy, which gets free HTTPS certificates. Secrets live in `.env.dev` and `.env.prod`, which are never committed.

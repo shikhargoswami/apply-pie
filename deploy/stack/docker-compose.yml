@@ -39,6 +39,8 @@ services:
     environment:
       PROD_DOMAIN: ${PROD_DOMAIN}
       DEV_DOMAIN: ${DEV_DOMAIN}
+      LEGACY_PROD_DOMAIN: ${LEGACY_PROD_DOMAIN}
+      LEGACY_DEV_DOMAIN: ${LEGACY_DEV_DOMAIN}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
