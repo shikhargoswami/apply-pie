@@ -6,6 +6,7 @@ import os
 import re
 import threading
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -14,6 +15,7 @@ from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 from fastapi import Depends, FastAPI, Form, HTTPException, Request
 from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
@@ -22,12 +24,44 @@ from .auth import hash_password, session_secret, signup_open, verify_password
 from .config import APP_ENV, APP_NAME, APP_VERSION, REPORTS_DIR
 from .detect import count_matching, describe, verify_company
 from .mailer import send_report, mail_configured
+from .models import Job
 from .pipeline import is_running, run, run_scheduled
+from .report import referral_message
 
 log = logging.getLogger(__name__)
-templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
+HERE = Path(__file__).parent
+templates = Jinja2Templates(directory=str(HERE / "templates"))
 scheduler = BackgroundScheduler(timezone="Asia/Kolkata")
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def _ago(value: str | None) -> str:
+    """'3h ago' / '2d ago' / '12 Nov' for an ISO timestamp or date."""
+    if not value:
+        return ""
+    try:
+        dt = datetime.fromisoformat(value)
+    except ValueError:
+        return value[:10]
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    secs = (datetime.now(timezone.utc) - dt).total_seconds()
+    if secs < 3600:
+        return "just now"
+    if secs < 86400:
+        return f"{int(secs // 3600)}h ago"
+    if secs < 30 * 86400:
+        return f"{int(secs // 86400)}d ago"
+    return f"{dt:%d %b}"
+
+
+def _hue(name: str | None) -> int:
+    """A stable colour for a company's avatar."""
+    return sum(map(ord, name or "")) * 47 % 360
+
+
+templates.env.filters["ago"] = _ago
+templates.env.filters["hue"] = _hue
 
 
 def keep_awake() -> None:
@@ -63,6 +97,7 @@ async def lifespan(_app):
 
 
 app = FastAPI(title=APP_NAME, lifespan=lifespan)
+app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 app.add_middleware(SessionMiddleware, secret_key=session_secret(), same_site="lax",
                    https_only=os.environ.get("HTTPS_ONLY", "0") == "1", max_age=30 * 24 * 3600)
 
@@ -173,14 +208,25 @@ def logout(request: Request):
 # ---------------------------------------------------------------- jobs
 
 @app.get("/")
-def home():
-    return back("/jobs")
+def home(request: Request):
+    uid = request.session.get("uid")
+    if uid and store.get_user(uid):
+        return back("/jobs")
+    return render(request, "landing.html", None, signup=signup_open(store.user_count()))
 
 
 @app.get("/jobs")
 def jobs_page(request: Request, user=Depends(current_user)):
-    return render(request, "jobs.html", user, jobs=store.user_jobs(user["id"], applied=False),
-                  runs=store.recent_runs(user["id"], 5))
+    s = store.user_settings(user)
+    jobs = store.user_jobs(user["id"], applied=False)
+    for j in jobs:
+        ext = j["key"].split("|", 1)[-1]
+        j["referral"] = referral_message(
+            Job(j["company"], j["title"], j["url"] or "", ext_id="" if ext == j["url"] else ext), s)
+        j["p"] = (j["priority"] or "P4")[:2]
+    applied = store.user_jobs(user["id"], applied=True)
+    return render(request, "jobs.html", user, jobs=jobs, runs=store.recent_runs(user["id"], 5),
+                  fresh=sum(j["p"] == "P1" for j in jobs), applied_count=len(applied))
 
 
 @app.post("/jobs/{job_id}/applied")
@@ -213,8 +259,9 @@ def download(name: str, user=Depends(current_user)):
 
 @app.get("/applied")
 def applied_page(request: Request, user=Depends(current_user)):
-    return render(request, "applied.html", user, jobs=store.user_jobs(user["id"], applied=True),
-                  statuses=store.APP_STATUSES)
+    jobs = store.user_jobs(user["id"], applied=True)
+    counts = {st: sum((j["app_status"] or "Applied") == st for j in jobs) for st in store.APP_STATUSES}
+    return render(request, "applied.html", user, jobs=jobs, statuses=store.APP_STATUSES, counts=counts)
 
 
 @app.post("/applied/add")

@@ -75,3 +75,33 @@ def test_branding(client):
     signup(client)
     page = client.get("/jobs").text
     assert "<title>Apply Pie</title>" in page and "Job Agent" not in page
+
+
+def test_landing_page_for_visitors(client):
+    signup(client)
+    client.post("/logout")
+    page = client.get("/")
+    assert page.status_code == 200 and "easy as pie" in page.text and 'href="/signup"' in page.text
+
+
+def test_home_sends_logged_in_users_to_jobs(client):
+    signup(client)
+    assert client.get("/", follow_redirects=False).headers["location"] == "/jobs"
+
+
+def test_static_assets_served(client):
+    assert client.get("/static/app.css").status_code == 200
+    assert client.get("/static/logo.svg").status_code == 200
+
+
+def test_jobs_page_offers_referral_copy(client, db):
+    from jobagent.models import Job
+    signup(client)
+    a = db.get_user_by_email("a@example.com")
+    db.save_user_settings(a["id"], {"candidate_name": "Asha"})
+    db.mark_sent(a["id"], [Job("Acme", "Product Manager", "https://acme.test/jobs/77", "Pune", ext_id="77",
+                               priority="P1 - Posted < 24h", exp_text="2-4 yrs")], emailed=True)
+    page = client.get("/jobs").text
+    assert "Product Manager" in page and "Referral msg" in page
+    assert "Acme (https://acme.test/jobs/77)" in page   # default template filled in
+    assert 'data-group="P1"' in page

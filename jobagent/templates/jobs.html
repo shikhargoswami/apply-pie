@@ -1,38 +1,80 @@
 {% extends "base.html" %}
 {% block content %}
-<section class="card">
-  <div class="row" style="justify-content:space-between">
-    <div>
-      <h2 style="margin:0">Jobs found for you</h2>
-      <div class="muted">{{ s.roles|join(", ") }} &middot; {{ s.years_experience }} yrs (±{{ s.tolerance_months }} months) &middot;
-        {% if s.daily_email %}emailed daily at {{ "%02d:00"|format(s.run_hour) }} IST{% else %}daily email off{% endif %}</div>
-    </div>
-    <div class="row">
-      <form method="post" action="/run"><input type="hidden" name="email" value="true"><button {% if running %}disabled{% endif %}>{{ "Searching…" if running else "Search now & email" }}</button></form>
-      <form method="post" action="/run"><input type="hidden" name="email" value="false"><button class="secondary" {% if running %}disabled{% endif %}>Preview (no email)</button></form>
-    </div>
+{% set last = runs[0] if runs else None %}
+<div class="page-head">
+  <div>
+    <h1>Hi{{ " " ~ user.name.split()[0] if user.name }} 👋</h1>
+    <p class="muted">{{ s.roles|join(" · ") }} &middot; {{ "%g"|format(s.years_experience|float) }} yrs (±{{ s.tolerance_months }} months) &middot;
+      {% if s.daily_email %}emailed daily at {{ "%02d:00"|format(s.run_hour) }} IST{% else %}daily email off{% endif %}</p>
   </div>
-  {% if runs %}
-  <p class="muted" style="margin-bottom:0">Last search: {{ runs[0].started_at[:16].replace("T", " ") }} UTC &middot;
-    <span class="{{ runs[0].status }}">{{ runs[0].status }}</span>{% if runs[0].new_jobs is not none %} &middot; {{ runs[0].new_jobs }} new{% endif %}
-    {% if runs[0].report %} &middot; <a href="/reports/{{ runs[0].report }}">download Excel</a>{% endif %}
-    {% if runs[0].message %} &middot; {{ runs[0].message }}{% endif %}</p>
-  {% endif %}
+  <div class="row">
+    <form method="post" action="/run" data-busy="Starting…"><input type="hidden" name="email" value="false">
+      <button class="btn secondary" {% if running %}disabled{% endif %}><svg class="i"><use href="#i-eye"/></svg><span>Preview</span></button></form>
+    <form method="post" action="/run" data-busy="Starting…"><input type="hidden" name="email" value="true">
+      <button class="btn" {% if running %}disabled{% endif %}><svg class="i {{ 'spin' if running }}"><use href="#i-refresh"/></svg><span>{{ "Searching…" if running else "Search now & email" }}</span></button></form>
+  </div>
+</div>
+
+<section class="stats">
+  <div class="stat accent"><div class="k"><svg class="i"><use href="#i-jobs"/></svg>To apply</div><div class="v">{{ jobs|length }}</div><div class="s">sent to you, not applied yet</div></div>
+  <div class="stat"><div class="k"><svg class="i"><use href="#i-zap"/></svg>Fresh</div><div class="v">{{ fresh }}</div><div class="s">posted in the last 24 hours</div></div>
+  <div class="stat"><div class="k"><svg class="i"><use href="#i-applied"/></svg>Applied</div><div class="v">{{ applied_count }}</div><div class="s"><a href="/applied">track applications →</a></div></div>
+  <div class="stat"><div class="k"><svg class="i"><use href="#i-clock"/></svg>Last search</div>
+    <div class="v" style="font-size:20px; margin-top:9px">{{ last.started_at|ago if last else "Never" }}</div>
+    <div class="s">{% if last %}<span class="chip {{ last.status }}" style="font-size:11px">{{ last.status }}</span>
+      {% if last.new_jobs is not none %} {{ last.new_jobs }} new{% endif %}
+      {% if last.report %} · <a href="/reports/{{ last.report }}">Excel</a>{% endif %}{% else %}Run one now →{% endif %}</div></div>
 </section>
 
-<section class="card">
-  <h2>Sent to you, not yet applied ({{ jobs|length }})</h2>
-  <div class="scroll"><table>
-    <tr><th>Priority</th><th>Role</th><th>Company</th><th>Experience</th><th>Posted</th><th class="hide-sm">Sent</th><th></th></tr>
+<section data-filter-scope class="stack">
+  <div class="row" style="justify-content:space-between">
+    <div class="seg" data-filter-seg>
+      {% set counts = {"P1": 0, "P2": 0, "P3": 0, "P4": 0} %}
+      {% for j in jobs %}{% set _ = counts.update({j.p: counts[j.p] + 1}) %}{% endfor %}
+      <button type="button" class="on" data-value="all">All<span class="n">{{ jobs|length }}</span></button>
+      <button type="button" data-value="P1">&lt; 24h<span class="n">{{ counts.P1 }}</span></button>
+      <button type="button" data-value="P2">24-48h<span class="n">{{ counts.P2 }}</span></button>
+      <button type="button" data-value="P3">Older<span class="n">{{ counts.P3 }}</span></button>
+      {% if counts.P4 %}<button type="button" data-value="P4">No date<span class="n">{{ counts.P4 }}</span></button>{% endif %}
+    </div>
+    <div class="input-icon" style="flex:1; max-width:320px; min-width:200px"><svg class="i"><use href="#i-search"/></svg>
+      <input type="search" placeholder="Search role, company, city…" data-filter-search aria-label="Search jobs"></div>
+  </div>
+
+  {% if jobs %}
+  <div class="list">
     {% for j in jobs %}
-    <tr>
-      <td>{{ j.priority }}</td>
-      <td><a href="{{ j.url }}" target="_blank" rel="noopener">{{ j.title }}</a><div class="muted">{{ j.location or "" }}</div></td>
-      <td>{{ j.company }}</td><td>{{ j.experience or "" }}</td>
-      <td>{{ (j.posted_at or "")[:10] }}</td><td class="hide-sm">{{ (j.first_seen or "")[:10] }}</td>
-      <td><form method="post" action="/jobs/{{ j.id }}/applied"><input type="hidden" name="applied" value="true"><button class="small">Mark applied</button></form></td>
-    </tr>
-    {% else %}<tr><td colspan="7" class="muted">Nothing here yet. Jobs appear after a search emails them to you.</td></tr>{% endfor %}
-  </table></div>
+    <article class="item" data-filter-item data-group="{{ j.p }}" data-text="{{ (j.title ~ ' ' ~ j.company ~ ' ' ~ (j.location or ''))|lower }}">
+      <div class="co-avatar" style="--h:{{ j.company|hue }}">{{ j.company[0]|upper }}</div>
+      <div style="min-width:0">
+        <a class="item-title" href="{{ j.url }}" target="_blank" rel="noopener">{{ j.title }}</a>
+        <div class="item-meta"><span><b style="color:var(--ink-2)">{{ j.company }}</b></span>
+          {% if j.location %}<span><svg class="i"><use href="#i-pin"/></svg>{{ j.location }}</span>{% endif %}</div>
+        <div class="item-tags">
+          {% if j.p == "P1" %}<span class="chip p1"><svg class="i"><use href="#i-zap"/></svg>Posted &lt; 24h</span>
+          {% elif j.p == "P2" %}<span class="chip p2">Posted 24-48h</span>{% endif %}
+          {% if j.experience %}<span class="chip">{{ j.experience }}</span>{% endif %}
+          {% if j.posted_at %}<span class="chip" title="Posted {{ j.posted_at[:10] }}"><svg class="i"><use href="#i-clock"/></svg>posted {{ j.posted_at|ago }}</span>{% endif %}
+          <span class="chip" title="Emailed {{ (j.first_seen or '')[:10] }}"><svg class="i"><use href="#i-mail"/></svg>sent {{ j.first_seen|ago }}</span>
+        </div>
+      </div>
+      <div class="item-actions">
+        <button type="button" class="btn secondary sm" data-copy="{{ j.referral }}" title="Copy the LinkedIn referral message"><svg class="i"><use href="#i-copy"/></svg><span>Referral msg</span></button>
+        <a class="btn secondary sm" href="{{ j.url }}" target="_blank" rel="noopener"><svg class="i"><use href="#i-external"/></svg>Open</a>
+        <form method="post" action="/jobs/{{ j.id }}/applied"><input type="hidden" name="applied" value="true">
+          <button class="btn sm"><svg class="i"><use href="#i-check"/></svg>Applied</button></form>
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+  <div class="empty" data-filter-none hidden><div class="art">🔍</div><h3>No jobs match</h3><p>Try another search or filter.</p></div>
+  {% else %}
+  <div class="empty">
+    <div class="art">🥧</div>
+    <h3>Your pie is still baking</h3>
+    <p>Jobs appear here once a search finds new matches. The daily search runs at {{ "%02d:00"|format(s.run_hour) }} IST, or start one now.</p>
+    <div class="row" style="justify-content:center"><a class="btn secondary" href="/settings">Check your settings</a></div>
+  </div>
+  {% endif %}
 </section>
 {% endblock %}

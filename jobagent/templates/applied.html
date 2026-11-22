@@ -1,48 +1,74 @@
 {% extends "base.html" %}
 {% block content %}
-<section class="card">
-  <h2>Applications ({{ jobs|length }})</h2>
-  <div class="scroll"><table>
-    <tr><th>Role</th><th>Company</th><th>Applied on</th><th>Status</th><th>Notes</th><th></th></tr>
-    {% for j in jobs %}
-    <tr>
-      <td>{% if j.url %}<a href="{{ j.url }}" target="_blank" rel="noopener">{{ j.title }}</a>{% else %}{{ j.title }}{% endif %}
-        {% if j.source == "manual" %}<div class="muted">added manually</div>{% endif %}</td>
-      <td>{{ j.company }}</td>
-      <td colspan="3">
-        <form method="post" action="/applied/{{ j.id }}" class="row" style="flex-wrap:nowrap">
-          <input type="date" name="applied_on" value="{{ (j.applied_at or '')[:10] }}" style="max-width:150px">
-          <select name="status" style="max-width:170px">
-            {% for st in statuses %}<option {% if st == j.app_status %}selected{% endif %}>{{ st }}</option>{% endfor %}
-          </select>
-          <input name="notes" value="{{ j.notes or '' }}" placeholder="Referrer, next step, …">
-          <button class="small">Save</button>
-        </form>
-      </td>
-      <td class="row" style="flex-wrap:nowrap">
-        {% if j.source == "manual" %}
-        <form method="post" action="/applied/{{ j.id }}/delete"><button class="small danger">Delete</button></form>
-        {% else %}
-        <form method="post" action="/jobs/{{ j.id }}/applied"><input type="hidden" name="applied" value="false"><button class="small secondary" title="Move back to Jobs">Undo</button></form>
-        {% endif %}
-      </td>
-    </tr>
-    {% else %}<tr><td colspan="6" class="muted">No applications yet. Click "Mark applied" on the Jobs tab, or add one below.</td></tr>{% endfor %}
-  </table></div>
+<div class="page-head">
+  <div><h1>Applications</h1><p class="muted">Track where each application stands. Changes save per row.</p></div>
+  <a class="btn" href="#add"><svg class="i"><use href="#i-plus"/></svg>Add application</a>
+</div>
+
+<section class="stats" style="grid-template-columns:repeat(auto-fit, minmax(140px, 1fr))">
+  {% for st in statuses %}
+  <div class="stat {{ 'accent' if st == 'Interviewing' and counts[st] }}"><div class="k">{{ st }}</div><div class="v">{{ counts[st] }}</div></div>
+  {% endfor %}
 </section>
 
-<section class="card">
-  <h2>Add an application found elsewhere</h2>
+<section data-filter-scope class="stack">
+  <div class="row" style="justify-content:space-between">
+    <div class="seg" data-filter-seg>
+      <button type="button" class="on" data-value="all">All<span class="n">{{ jobs|length }}</span></button>
+      {% for st in statuses if counts[st] %}<button type="button" data-value="{{ st }}">{{ st }}<span class="n">{{ counts[st] }}</span></button>{% endfor %}
+    </div>
+    <div class="input-icon" style="flex:1; max-width:320px; min-width:200px"><svg class="i"><use href="#i-search"/></svg>
+      <input type="search" placeholder="Search role or company…" data-filter-search aria-label="Search applications"></div>
+  </div>
+
+  {% if jobs %}
+  <div class="list">
+    {% for j in jobs %}
+    <article class="item" data-filter-item data-group="{{ j.app_status or 'Applied' }}" data-text="{{ (j.title ~ ' ' ~ j.company ~ ' ' ~ (j.notes or ''))|lower }}" style="grid-template-columns:auto 1fr">
+      <div class="co-avatar" style="--h:{{ j.company|hue }}">{{ j.company[0]|upper }}</div>
+      <div style="min-width:0">
+        <div class="row" style="justify-content:space-between; align-items:flex-start">
+          <div style="min-width:0">
+            {% if j.url %}<a class="item-title" href="{{ j.url }}" target="_blank" rel="noopener">{{ j.title }}</a>{% else %}<span class="item-title">{{ j.title }}</span>{% endif %}
+            <div class="item-meta"><span><b style="color:var(--ink-2)">{{ j.company }}</b></span>
+              {% if j.applied_at %}<span><svg class="i"><use href="#i-check"/></svg>applied {{ j.applied_at|ago }}</span>{% endif %}
+              {% if j.source == "manual" %}<span>added manually</span>{% endif %}</div>
+          </div>
+          {% if j.source == "manual" %}
+          <form method="post" action="/applied/{{ j.id }}/delete" onsubmit="return confirm('Delete this application?')"><button class="btn ghost sm" title="Delete"><svg class="i"><use href="#i-trash"/></svg></button></form>
+          {% else %}
+          <form method="post" action="/jobs/{{ j.id }}/applied"><input type="hidden" name="applied" value="false"><button class="btn ghost sm" title="Move back to Jobs"><svg class="i"><use href="#i-undo"/></svg>Undo</button></form>
+          {% endif %}
+        </div>
+        <form method="post" action="/applied/{{ j.id }}" class="app-form">
+          <input type="date" name="applied_on" value="{{ (j.applied_at or '')[:10] }}" aria-label="Applied on">
+          <select name="status" aria-label="Status">{% for st in statuses %}<option {% if st == j.app_status %}selected{% endif %}>{{ st }}</option>{% endfor %}</select>
+          <input class="notes" name="notes" value="{{ j.notes or '' }}" placeholder="Referrer, next step, interview date…" aria-label="Notes">
+          <button class="btn secondary sm">Save</button>
+        </form>
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+  <div class="empty" data-filter-none hidden><div class="art">🔍</div><h3>Nothing matches</h3><p>Try another search or filter.</p></div>
+  {% else %}
+  <div class="empty"><div class="art">📝</div><h3>No applications yet</h3>
+    <p>Click <b>Applied</b> on a job in the Jobs tab, or add one you found elsewhere below.</p></div>
+  {% endif %}
+</section>
+
+<section class="card" id="add">
+  <div class="card-head"><div><h2>Add an application found elsewhere</h2><p class="muted">LinkedIn, Naukri, a friend's referral… keep it all in one place.</p></div></div>
   <form method="post" action="/applied/add">
     <div class="grid">
-      <div><label>Company</label><input name="company" required></div>
-      <div><label>Role</label><input name="title" required></div>
-      <div><label>Job link</label><input name="url" type="url" placeholder="https://"></div>
-      <div><label>Applied on</label><input name="applied_on" type="date"></div>
-      <div><label>Status</label><select name="status">{% for st in statuses %}<option>{{ st }}</option>{% endfor %}</select></div>
-      <div><label>Notes</label><input name="notes"></div>
+      <div><label for="a-company">Company</label><input id="a-company" name="company" required></div>
+      <div><label for="a-title">Role</label><input id="a-title" name="title" required></div>
+      <div><label for="a-url">Job link</label><input id="a-url" name="url" type="url" placeholder="https://"></div>
+      <div><label for="a-date">Applied on</label><input id="a-date" name="applied_on" type="date"></div>
+      <div><label for="a-status">Status</label><select id="a-status" name="status">{% for st in statuses %}<option>{{ st }}</option>{% endfor %}</select></div>
+      <div><label for="a-notes">Notes</label><input id="a-notes" name="notes"></div>
     </div>
-    <div style="margin-top:12px"><button>Add application</button></div>
+    <div style="margin-top:16px"><button class="btn"><svg class="i"><use href="#i-plus"/></svg>Add application</button></div>
   </form>
 </section>
 {% endblock %}
