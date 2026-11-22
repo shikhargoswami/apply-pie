@@ -2,83 +2,109 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>{{ app_name }}</title>
+<meta name="description" content="Fresh jobs from official careers sites, matched to your role and experience, emailed daily.">
+<link rel="icon" href="/static/logo.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="/static/app.css?v={{ app_version }}">
+<script>try { const t = localStorage.getItem("theme"); if (t) document.documentElement.dataset.theme = t } catch (e) {}</script>
 {% block refresh %}{% if running %}<meta http-equiv="refresh" content="20">{% endif %}{% endblock %}
-<style>
-  :root { --bg:#f6f7f9; --card:#fff; --ink:#1d2433; --muted:#667085; --line:#e4e7ec; --accent:#1f4e78; --accent-ink:#fff; --ok:#067647; --warn:#b54708; --bad:#b42318; --chip:#eef2f6; }
-  @media (prefers-color-scheme: dark) { :root { --bg:#0f1419; --card:#171d24; --ink:#e6e9ef; --muted:#98a2b3; --line:#2a323c; --accent:#6aa6e0; --accent-ink:#0f1419; --ok:#47cd89; --warn:#fdb022; --bad:#f97066; --chip:#222a33; } }
-  * { box-sizing:border-box }
-  body { margin:0; font:14px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--ink) }
-  header { background:var(--card); border-bottom:1px solid var(--line) }
-  .bar { max-width:1200px; margin:0 auto; padding:12px 16px; display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between }
-  .brand { font-weight:700; font-size:17px }
-  nav { display:flex; gap:4px; flex-wrap:wrap }
-  nav a { padding:6px 12px; border-radius:6px; text-decoration:none; color:var(--muted); font-weight:600 }
-  nav a.active { background:var(--chip); color:var(--ink) }
-  main { max-width:1200px; margin:0 auto; padding:20px 16px; display:grid; gap:18px }
-  h2 { font-size:16px; margin:0 0 12px } h3 { font-size:14px; margin:0 0 8px }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:18px; overflow:auto }
-  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px }
-  label { display:block; font-weight:600; font-size:12px; color:var(--muted); margin-bottom:4px }
-  input, textarea, select { width:100%; padding:8px 10px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--ink); font:inherit }
-  textarea { min-height:80px }
-  button, .btn { background:var(--accent); color:var(--accent-ink); border:0; border-radius:6px; padding:8px 14px; font-weight:600; cursor:pointer; font:inherit; font-weight:600; text-decoration:none; display:inline-block }
-  button.secondary { background:transparent; color:var(--accent); border:1px solid var(--accent) }
-  button.small { padding:4px 10px; font-size:12px }
-  button.danger { background:transparent; color:var(--bad); border:1px solid var(--bad) }
-  button:disabled { opacity:.5; cursor:not-allowed }
-  table { width:100%; border-collapse:collapse; font-size:13px }
-  th, td { text-align:left; padding:7px 8px; border-bottom:1px solid var(--line); vertical-align:top }
-  th { color:var(--muted); font-weight:600; position:sticky; top:0; background:var(--card) }
-  a { color:var(--accent) }
-  .pill { display:inline-block; padding:1px 8px; border-radius:99px; font-size:12px; border:1px solid currentColor; white-space:nowrap }
-  .ok { color:var(--ok) } .warn, .partial, .needs_confirmation { color:var(--warn) } .error, .failed, .interrupted { color:var(--bad) } .running, .checking, .info { color:var(--accent) } .active { color:var(--ok) }
-  .muted { color:var(--muted) } .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center }
-  .notice { padding:10px 14px; border-radius:8px; border:1px solid currentColor; background:var(--card) }
-  .notice ul { margin:4px 0 0; padding-left:18px; color:var(--ink) }
-  .scroll { max-height:620px; overflow:auto }
-  form.inline { display:inline }
-  .narrow { max-width:420px; margin:40px auto; width:100% }
-  .env-badge { margin-left:8px; padding:1px 8px; border-radius:99px; font-size:11px; font-weight:700; background:var(--warn); color:var(--card); vertical-align:middle }
-  footer { max-width:1200px; margin:0 auto; padding:8px 16px 24px; font-size:12px; color:var(--muted) }
-  .divider { display:flex; align-items:center; gap:10px; color:var(--muted); font-size:12px; margin:16px 0 }
-  .divider::before, .divider::after { content:""; flex:1; border-top:1px solid var(--line) }
-  .btn.secondary { background:transparent; color:var(--accent); border:1px solid var(--accent); text-align:center }
-  @media (max-width:640px) { .hide-sm { display:none } }
-</style>
 </head>
-<body>
-<header><div class="bar">
-  <div class="brand">&#x1F967; {{ app_name }}{% if app_env != "prod" %}<span class="env-badge">{{ app_env|upper }}</span>{% endif %}</div>
+<body class="{{ 'authed' if user }}">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-jobs" viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="7" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></symbol>
+  <symbol id="i-applied" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="i-companies" viewBox="0 0 24 24"><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M10 6h4M10 10h4M10 14h4M10 18h4"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M2 14h4M10 8h4M18 16h4"/></symbol>
+  <symbol id="i-account" viewBox="0 0 24 24"><circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
+  <symbol id="i-external" viewBox="0 0 24 24"><path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol>
+  <symbol id="i-logout" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5M21 12H9"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol>
+  <symbol id="i-zap" viewBox="0 0 24 24"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></symbol>
+  <symbol id="i-mail" viewBox="0 0 24 24"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M6 3l14 9-14 9V3z"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></symbol>
+  <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></symbol>
+  <symbol id="i-message" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M8 13h8M8 17h5"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></symbol>
+</svg>
+
+{% set tabs = [("jobs", "/jobs", "Jobs"), ("applied", "/applied", "Applied"), ("companies", "/companies", "Companies"),
+               ("settings", "/settings", "Settings"), ("account", "/account", "Account")] %}
+<header class="top"><div class="top-in">
+  <a class="logo" href="/"><img src="/static/logo.svg" alt="" width="28" height="28">{{ app_name }}</a>
+  {% if app_env != "prod" %}<span class="env-badge" title="{{ app_env }} environment">{{ app_env|upper }}</span>{% endif %}
   {% if user %}
-  <nav>
-    <a href="/jobs" class="{{ 'active' if tab=='jobs' }}">Jobs</a>
-    <a href="/applied" class="{{ 'active' if tab=='applied' }}">Applied</a>
-    <a href="/companies" class="{{ 'active' if tab=='companies' }}">Companies</a>
-    <a href="/settings" class="{{ 'active' if tab=='settings' }}">Settings</a>
-    <a href="/account" class="{{ 'active' if tab=='account' }}">Account</a>
-  </nav>
-  <form method="post" action="/logout" class="row"><span class="muted hide-sm">{{ user.email }}</span><button class="secondary small">Log out</button></form>
-  {% else %}
-  <nav>
-    <a href="/login" class="{{ 'active' if tab=='login' }}">Log in</a>
-    {% if signup %}<a href="/signup" class="{{ 'active' if tab=='signup' }}">Create account</a>{% endif %}
+  <nav class="tabs" aria-label="Main">
+    {% for key, href, label in tabs[:4] %}
+    <a href="{{ href }}" class="{{ 'active' if tab == key }}"><svg class="i"><use href="#i-{{ key }}"/></svg>{{ label }}</a>
+    {% endfor %}
   </nav>
   {% endif %}
-</div></header>
-<main>
-  {% if flash %}<div class="notice {{ flash[0] }}">{{ flash[1] }}</div>{% endif %}
-  {% if notifications %}
-  <div class="notice info">
-    <div class="row" style="justify-content:space-between"><b>Notifications</b>
-      <form method="post" action="/notifications/dismiss"><button class="secondary small">Dismiss all</button></form></div>
-    <ul>{% for n in notifications %}<li class="{{ n.level }}"><span style="color:var(--ink)">{{ n.message }}</span></li>{% endfor %}</ul>
+  <div class="top-right">
+    <button class="icon-btn" type="button" data-theme-toggle title="Switch light / dark"><svg class="i i-lg"><use href="#i-moon"/></svg><span class="sr">Theme</span></button>
+    {% if user %}
+    <details class="menu">
+      <summary class="icon-btn" title="Notifications"><svg class="i i-lg"><use href="#i-bell"/></svg>{% if notifications %}<span class="dot"></span>{% endif %}<span class="sr">Notifications</span></summary>
+      <div class="menu-panel wide">
+        <div class="menu-head row" style="justify-content:space-between"><h3>Notifications</h3>
+          {% if notifications %}<form method="post" action="/notifications/dismiss"><button class="btn ghost sm">Mark all read</button></form>{% endif %}</div>
+        {% for n in notifications %}<div class="notif {{ n.level }}"><span class="bullet"></span><div>{{ n.message }}<div class="muted" style="font-size:12px">{{ n.created_at|ago }}</div></div></div>
+        {% else %}<div class="notif muted">You're all caught up.</div>{% endfor %}
+      </div>
+    </details>
+    <details class="menu">
+      <summary class="icon-btn" title="Account" style="width:auto; padding:0 2px">
+        <span class="avatar" style="background:hsl({{ user.email|hue }} 60% 45%)">{{ (user.name or user.email)[0]|upper }}</span></summary>
+      <div class="menu-panel">
+        <div class="menu-head"><b>{{ user.name or "Your account" }}</b><div class="muted" style="font-size:13px">{{ user.email }}</div></div>
+        <a class="menu-item" href="/account"><svg class="i"><use href="#i-account"/></svg>Account</a>
+        <a class="menu-item" href="/settings"><svg class="i"><use href="#i-settings"/></svg>Search settings</a>
+        <form method="post" action="/logout"><button class="menu-item"><svg class="i"><use href="#i-logout"/></svg>Log out</button></form>
+      </div>
+    </details>
+    {% else %}
+    <a class="btn ghost sm" href="/login">Log in</a>
+    {% if signup %}<a class="btn sm" href="/signup">Create account</a>{% endif %}
+    {% endif %}
   </div>
-  {% endif %}
-  {% if user and not smtp_ok %}<div class="notice error">Email is not configured on the server (SMTP_USER / SMTP_PASSWORD).</div>{% endif %}
+</div></header>
+
+{% if user %}
+<nav class="bottom-nav" aria-label="Main">
+  {% for key, href, label in tabs %}
+  <a href="{{ href }}" class="{{ 'active' if tab == key }}"><svg class="i i-lg"><use href="#i-{{ key }}"/></svg>{{ label }}</a>
+  {% endfor %}
+</nav>
+{% endif %}
+
+{% if flash %}
+<div class="toasts" role="status"><div class="toast {{ flash[0] }}"><svg class="i"><use href="#i-{{ 'alert' if flash[0] == 'error' else 'check' }}"/></svg><div>{{ flash[1] }}</div></div></div>
+{% endif %}
+
+<main>
+  {% if user and not smtp_ok %}<div class="banner error"><svg class="i"><use href="#i-mail"/></svg>Email isn't configured on the server, so reports can't be sent (SMTP_USER / SMTP_PASSWORD).</div>{% endif %}
+  {% if user and running %}<div class="banner running"><svg class="i spin"><use href="#i-refresh"/></svg>A search is running. This page updates automatically.</div>{% endif %}
   {% block content %}{% endblock %}
 </main>
-<footer>{{ app_name }} {{ app_version }}{% if app_env != "prod" %} &middot; {{ app_env }} environment{% endif %}</footer>
+<footer class="foot"><span>{{ app_name }} &middot; job hunting, easy as pie</span><span>{{ app_version }}{% if app_env != "prod" %} &middot; {{ app_env }} environment{% endif %}</span></footer>
+<script src="/static/app.js?v={{ app_version }}"></script>
 </body>
 </html>
