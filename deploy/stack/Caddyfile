@@ -7,3 +7,11 @@
 	encode gzip
 	reverse_proxy app-dev:8000
 }
+
+www.{$PROD_DOMAIN}, {$LEGACY_PROD_DOMAIN} {
+	redir https://{$PROD_DOMAIN}{uri} permanent
+}
+
+{$LEGACY_DEV_DOMAIN} {
+	redir https://{$DEV_DOMAIN}{uri} permanent
+}

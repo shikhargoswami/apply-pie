@@ -74,7 +74,8 @@ if [ -d jobagent ]; then
 fi
 EOF
 rsync -az -e "${SSH[*]:0:3}" deploy/stack/docker-compose.yml deploy/stack/Caddyfile "$SERVER:~/jobagent/"
-printf 'PROD_DOMAIN=%s\nDEV_DOMAIN=%s\n' "$PROD_DOMAIN" "$DEV_DOMAIN" | "${SSH[@]}" "cat > ~/jobagent/stack.env"
+printf 'PROD_DOMAIN=%s\nDEV_DOMAIN=%s\nLEGACY_PROD_DOMAIN=%s\nLEGACY_DEV_DOMAIN=%s\n' \
+  "$PROD_DOMAIN" "$DEV_DOMAIN" "$LEGACY_PROD_DOMAIN" "$LEGACY_DEV_DOMAIN" | "${SSH[@]}" "cat > ~/jobagent/stack.env"
 rsync -az -e "${SSH[*]:0:3}" ".env.$ENVIRONMENT" "$SERVER:~/jobagent/.env.$ENVIRONMENT"
 "${SSH[@]}" "chmod 600 ~/jobagent/.env.*"   # macOS rsync has no --chmod
 
