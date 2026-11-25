@@ -8,7 +8,7 @@
 |---|---|
 | **Product** | Apply Pie (web app + daily email agent) |
 | **Live** | Production: https://applypie.in · Test (dev): https://dev.applypie.in |
-| **Status** | Production runs the build from 3 Nov 2026 (dev/prod setup, before the rename). The rename, redesign, domain and international companies are live on dev and ship to production with the next `make deploy-prod`. |
+| **Status** | Production and dev both run release `v2026.11.25.1434` (rename, redesign, applypie.in, 68 international companies, storage housekeeping). |
 | **Code** | https://github.com/shikhargoswami/apply-pie (private): `jobagent/` Python package, `config/companies.yaml`, `deploy/` |
 | **Doc owner** | Product |
 | **Last updated** | 25 Nov 2026 |
