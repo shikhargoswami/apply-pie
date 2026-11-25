@@ -707,7 +707,8 @@ Both sites run in **private mode** (`PRIVATE_MODE=1`, set per site in `deploy/st
 |---|---|
 | **Encrypt in transit** | HTTPS everywhere (Caddy + Let's Encrypt), HTTP → HTTPS redirect, HSTS for a year |
 | **Protect credentials** | Passwords stored as PBKDF2-SHA256 (240k rounds, per-user salt); constant-time comparisons |
-| **Stop brute force** | Log-in limited to 8 failures per 15 min per IP and per email; access-code attempts limited too |
+| **Stop brute force** | Log-in limited to 8 failures per 15 min per IP and per email; access-code and reset-email requests limited too |
+| **Safe account recovery** | "Forgot password?" sends a signed link that expires in 1 hour and works once (it dies when the password changes); the same answer is shown whether or not an account exists; the reset page never sends its link to other sites; resetting signs out every other device |
 | **Secure sessions** | Signed cookie, HttpOnly, Secure, SameSite=Lax, 30-day expiry; **changing your password signs out every other device**; signed-in pages are never cached |
 | **Block cross-site attacks** | Form posts from other sites are rejected (Origin check); a strict Content-Security-Policy allows only our own scripts, with no inline scripts or handlers; the site can't be framed (clickjacking); no MIME sniffing |
 | **Least privilege** | Each user sees only their own data; report downloads are owner-checked; admin pages are admin-only; nobody can remove their own admin access, and the last admin can't delete their account |
@@ -729,7 +730,7 @@ Both sites run in **private mode** (`PRIVATE_MODE=1`, set per site in `deploy/st
 | **Data location** | Single server in Mumbai, India |
 
 ### 11.4 Still open (see [Roadmap](#14-roadmap))
-- Email verification at sign-up and "forgot password".
+- Email verification at sign-up.
 - Two-factor sign-in for admins; an admin audit log.
 - Run the app container as a non-root user; automated dependency and image vulnerability scanning.
 - A formal privacy policy and terms reviewed for India's DPDP Act before public launch.
@@ -777,7 +778,7 @@ Both sites run in **private mode** (`PRIVATE_MODE=1`, set per site in `deploy/st
 ## 14. Roadmap
 
 **Now: trust and launch readiness**
-1. Email verification at sign-up, plus "forgot password".
+1. Email verification at sign-up.
 2. Two-factor sign-in for admins, an admin audit log and a cap on test emails.
 3. Launch on LinkedIn, WhatsApp communities and college groups with tagged links (`?ref=…`); read the dashboard weekly.
 
@@ -807,6 +808,7 @@ Both sites run in **private mode** (`PRIVATE_MODE=1`, set per site in `deploy/st
 | 25 Nov 2026 | International | 68 companies abroad; relocation-only rule; ✈ tags, Abroad filter, settings switch |
 | 25 Nov 2026 | Storage + GitHub | Emailed reports deleted, daily housekeeping, capped logs, compressed backups; blank-recipient fix; code on GitHub with CI |
 | 25 Nov 2026 | Admin dashboard | Cookie-free analytics, sign-up funnel, engagement, delivery and scale metrics, "what to watch" signals, user and admin management |
+| 25 Nov 2026 | Forgot password + new emails | Self-serve password reset; emails redesigned to match the site, with no empty daily emails |
 | 25 Nov 2026 | Private beta + security | Access-code gate, security headers and CSP, CSRF check, log-in rate limits, sign-out-everywhere on password change, privacy page, download and delete my data |
 | 25 Nov 2026 | Any role + landing page | Role-agnostic product; Apple-style landing page; 2-step onboarding with instant first search; getting-started checklist; landing, activation and demand analytics; SEO and social previews |
 

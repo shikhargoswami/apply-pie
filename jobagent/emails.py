@@ -85,9 +85,10 @@ def _daily_text(ctx: dict) -> str:
 
 
 def notice(title: str, message: str, *, eyebrow: str = APP_NAME, cta_label: str = "",
-           cta_path: str = "/jobs?ref=email") -> tuple[str, str]:
-    """(html, text) for a one-off message: company added, test email, etc."""
+           cta_path: str = "/jobs?ref=email", cta_url: str = "") -> tuple[str, str]:
+    """(html, text) for a one-off message: company added, password reset, test email, etc."""
+    url = cta_url or f"{SITE_URL}{cta_path}"
     ctx = {**_common(title, message[:120]), "title": title, "message": message, "eyebrow": eyebrow,
-           "cta_label": cta_label, "cta_path": cta_path}
-    text = f"{title}\n\n{message}\n" + (f"\n{cta_label}: {SITE_URL}{cta_path}\n" if cta_label else "")
+           "cta_label": cta_label, "cta_url": url}
+    text = f"{title}\n\n{message}\n" + (f"\n{cta_label}: {url}\n" if cta_label else "")
     return _env.get_template("notice.html").render(ctx), text

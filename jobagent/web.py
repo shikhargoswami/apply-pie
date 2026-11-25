@@ -10,7 +10,6 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import quote, urlparse
 
-import hashlib
 import hmac
 import json
 
@@ -24,7 +23,8 @@ from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
 from . import analytics, emails, fmt, housekeeping, persist, store
-from .auth import gate_limiter, hash_password, login_limiter, session_secret, signup_open, verify_password
+from .auth import (gate_limiter, hash_password, login_limiter, password_stamp, read_reset_token, reset_limiter,
+                   reset_token, session_secret, signup_open, verify_password)
 from .config import (APP_ENV, APP_NAME, APP_VERSION, POPULAR_ROLES, REPORTS_DIR, SITE_URL, access_codes,
                      private_mode)
 from .detect import count_matching, describe, verify_company
@@ -89,7 +89,7 @@ app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 
 # ---------------------------------------------------------------- private beta gate
 # Registered before SessionMiddleware so it runs inside it and can read the session.
-GATE_OPEN = {"/gate", "/login", "/logout", "/privacy", "/healthz", "/robots.txt", "/favicon.ico"}
+GATE_OPEN = {"/gate", "/login", "/logout", "/forgot", "/reset", "/privacy", "/healthz", "/robots.txt", "/favicon.ico"}
 GATE_STATIC = {"/static/app.css", "/static/app.js", "/static/theme.js", "/static/logo.svg",
                "/static/logo-email.png"}  # emails show the logo to people who aren't signed in
 
@@ -160,7 +160,7 @@ async def security(request: Request, call_next):
     h.setdefault("Content-Security-Policy", CSP)
     h["X-Content-Type-Options"] = "nosniff"
     h["X-Frame-Options"] = "DENY"
-    h["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    h.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")  # pages may set a stricter one
     h["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=()"
     h["Cross-Origin-Opener-Policy"] = "same-origin"
     if os.environ.get("HTTPS_ONLY", "0") == "1":
@@ -176,7 +176,7 @@ async def security(request: Request, call_next):
 
 def _password_stamp(user: dict) -> str:
     """Changes whenever the password changes, so old sessions stop working."""
-    return hashlib.sha256(user["password_hash"].encode()).hexdigest()[:16]
+    return password_stamp(user["password_hash"])
 
 
 def _start_session(request: Request, user: dict) -> None:
@@ -262,6 +262,63 @@ def login(request: Request, email: str = Form(...), password: str = Form(...)):
     login_limiter.reset(email)
     _start_session(request, user)
     analytics.event(request, "login", user["id"])
+    return back("/jobs")
+
+
+# ---------------------------------------------------------------- forgot / reset password
+
+@app.get("/forgot")
+def forgot_page(request: Request):
+    return render(request, "forgot.html", None, step="ask")
+
+
+@app.post("/forgot")
+def forgot_send(request: Request, email: str = Form(...)):
+    """Always answers the same way, so the form can't reveal who has an account."""
+    email = email.strip().lower()
+    ip = analytics.client_ip(request)
+    if reset_limiter.blocked(ip, email):
+        flash(request, "Too many requests. Wait an hour and try again.", "error")
+        return back("/forgot")
+    reset_limiter.fail(ip, email)
+    user = store.get_user_by_email(email)
+    if user and mail_configured():
+        link = f"{SITE_URL}/reset?token={reset_token(user)}"
+        try:
+            body_html, body_text = emails.notice(
+                "Reset your password",
+                "Someone (hopefully you) asked to reset the password for this account. The link works for one hour "
+                "and only once. If you didn't ask, ignore this email and your password stays the same.",
+                eyebrow="Account", cta_label="Choose a new password", cta_url=link)
+            send_report(user["email"], "Reset your Apply Pie password", body_html, None, body_text)
+        except Exception as e:
+            log.warning("reset email failed: %s", e)
+        analytics.event(request, "password_reset_requested", user["id"])
+    return render(request, "forgot.html", None, step="sent", email=email)
+
+
+@app.get("/reset")
+def reset_page(request: Request, token: str = ""):
+    user = read_reset_token(token, store.get_user)
+    response = render(request, "forgot.html", None, step="reset" if user else "expired", token=token)
+    response.headers["Referrer-Policy"] = "no-referrer"  # the token must never leak to other sites
+    return response
+
+
+@app.post("/reset")
+def reset_save(request: Request, token: str = Form(...), password: str = Form(...)):
+    user = read_reset_token(token, store.get_user)
+    if not user:
+        return render(request, "forgot.html", None, step="expired")
+    if len(password) < 8:
+        flash(request, "Use at least 8 characters for your password.", "error")
+        return back(f"/reset?token={quote(token)}")
+    store.update_user(user["id"], password_hash=hash_password(password))
+    user = store.get_user(user["id"])
+    login_limiter.reset(user["email"])
+    _start_session(request, user)  # signed in here; every other session is signed out by the new stamp
+    analytics.event(request, "password_reset_done", user["id"])
+    flash(request, "Password updated. You're signed in, and signed out everywhere else.")
     return back("/jobs")
 
 
