@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% macro button(label, href) -%}
+<table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="border-radius:999px; background:{{ C.brand }}">
+  <a href="{{ href }}" style="display:inline-block; padding:13px 26px; font-size:15px; font-weight:700; color:#ffffff; text-decoration:none; border-radius:999px">{{ label }}</a>
+</td></tr></table>
+{%- endmacro %}
+{% macro chip(text, fg, bg) -%}
+<span style="display:inline-block; padding:3px 10px; margin:0 6px 6px 0; border-radius:999px; background:{{ bg }}; color:{{ fg }}; font-size:12px; font-weight:600; white-space:nowrap">{{ text }}</span>
+{%- endmacro %}
+
+{% block body %}
+{% if jobs %}
+  <div style="font-size:13px; font-weight:700; color:{{ C.brand }}; letter-spacing:0.2px; text-transform:uppercase">Your shortlist for today</div>
+  <h1 class="hero" style="margin:8px 0 0; font-size:30px; line-height:1.15; letter-spacing:-0.8px; font-weight:800">
+    {{ jobs|length }} new {{ "job" if jobs|length == 1 else "jobs" }} for you{% if fresh %}, <span style="color:{{ C.brand }}">{{ fresh }} posted today</span>{% endif %}</h1>
+  <p style="margin:10px 0 0; font-size:15px; line-height:1.55; color:{{ C.muted }}">{{ roles|join(" · ") }} · {{ years }} yrs experience (±6 months). Freshest first, straight from each company's careers page.</p>
+
+  <!-- stat tiles -->
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:22px 0 4px"><tr>
+    {% for label, value in [("New jobs", jobs|length), ("Posted in 24h", fresh), ("Abroad + relocation", abroad)] %}
+    <td class="stat" width="33%" style="padding:0 {{ '0' if loop.last else '8px' }} 0 0">
+      <div class="stat-box" style="background:{{ C.soft }}; border-radius:14px; padding:12px 14px">
+        <div class="stat-v" style="font-size:22px; font-weight:800; letter-spacing:-0.5px; color:{{ C.brand if loop.first else C.ink }}">{{ value }}</div>
+        <div class="stat-l" style="font-size:12px; color:{{ C.muted }}">{{ label }}</div></div></td>
+    {% endfor %}
+  </tr></table>
+
+  <div style="margin:22px 0 8px">{{ button("Open your shortlist", site ~ "/jobs?ref=email") }}</div>
+
+  <!-- job cards -->
+  {% for j in shown %}
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:12px; border:1px solid {{ C.line }}; border-radius:14px">
+    <tr><td width="56" valign="top" style="padding:16px 0 14px 16px">
+      <div style="width:40px; height:40px; border-radius:11px; background:{{ j.av_bg }}; color:{{ j.av_fg }}; font-size:16px; font-weight:800; line-height:40px; text-align:center">{{ j.company[0]|upper }}</div></td>
+      <td valign="top" style="padding:14px 16px 10px 12px">
+        <a href="{{ j.url }}" style="font-size:16px; font-weight:700; line-height:1.35; color:{{ C.ink }}; text-decoration:none">{{ j.title }}</a>
+        <div style="margin:3px 0 9px; font-size:13.5px; color:{{ C.muted }}"><b style="color:{{ C.ink2 }}">{{ j.company }}</b>{% if j.location %} · {{ j.location }}{% endif %}</div>
+        {%- if j.p == "P1" %}{{ chip("Posted < 24h", C.ok, C.ok_bg) }}{% elif j.p == "P2" %}{{ chip("Posted 24–48h", C.warn, C.warn_bg) }}{% endif -%}
+        {%- if j.relocation %}{{ chip("✈ Relocation", C.info, C.info_bg) }}{% endif -%}
+        {%- if j.exp_text %}{{ chip(j.exp_text, C.ink2, C.soft) }}{% endif -%}
+        {%- if j.posted %}{{ chip("posted " ~ j.posted, C.ink2, C.soft) }}{% endif -%}
+      </td>
+      <td class="job-cta" width="76" valign="middle" align="right" style="padding:0 16px 0 0">
+        <a href="{{ j.url }}" style="font-size:13.5px; font-weight:700; color:{{ C.brand }}; text-decoration:none; white-space:nowrap">View →</a></td></tr>
+  </table>
+  {% endfor %}
+  {% if jobs|length > shown|length %}
+  <p style="margin:16px 0 0; font-size:14px; color:{{ C.ink2 }}">+ {{ jobs|length - shown|length }} more in <a href="{{ site }}/jobs?ref=email" style="color:{{ C.brand }}; font-weight:700">your shortlist</a> and the attached sheet.</p>
+  {% endif %}
+
+  <!-- nudge towards the action that matters most -->
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:22px"><tr>
+    <td style="background:{{ C.brand_soft }}; border-radius:14px; padding:14px 16px; font-size:14px; line-height:1.55; color:{{ C.ink }}">
+      <b>Ask for a referral while the post is fresh.</b> Every job has a LinkedIn message written for you: tap
+      <i>Referral msg</i> on <a href="{{ site }}/jobs?ref=email" style="color:{{ C.brand }}; font-weight:700">your shortlist</a>, or copy it from the attached sheet.</td>
+  </tr></table>
+{% else %}
+  <div style="font-size:13px; font-weight:700; color:{{ C.brand }}; letter-spacing:0.2px; text-transform:uppercase">You're all set</div>
+  <h1 class="hero" style="margin:8px 0 0; font-size:28px; line-height:1.2; letter-spacing:-0.6px; font-weight:800">No matches yet, and we're on it</h1>
+  <p style="margin:12px 0 0; font-size:15px; line-height:1.6; color:{{ C.ink2 }}">We checked every company's careers page for <b>{{ roles|join(", ") }}</b>
+    roles at around {{ years }} years of experience, and nothing new matched today. We'll check again every day and email you only when there's something new.</p>
+  <p style="margin:14px 0 0; font-size:15px; line-height:1.6; color:{{ C.ink2 }}"><b>Want more matches?</b> Add a related role (for example "Senior {{ roles[0] }}"), or include jobs that don't state experience.</p>
+  <div style="margin:22px 0 0">{{ button("Adjust what you get", site ~ "/settings?ref=email") }}</div>
+{% endif %}
+{% endblock %}
+
+{% block footer_reason %}You're getting this because you asked {{ app_name }} for {{ roles|join(", ") }} jobs at {{ "%02d:00"|format(hour) }} IST every day.<br>{% endblock %}

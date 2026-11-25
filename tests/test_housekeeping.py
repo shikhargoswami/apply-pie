@@ -32,8 +32,8 @@ def _user(db, email="a@example.com", **settings):
 def test_emailed_report_is_deleted_and_preview_kept(db, monkeypatch):
     sent = []
     monkeypatch.setattr(pipeline, "mail_configured", lambda: True)
-    monkeypatch.setattr(pipeline, "send_report", lambda to, subj, body, path: sent.append((to, path.exists())))
-    user = _user(db)
+    monkeypatch.setattr(pipeline, "send_report", lambda to, subj, body, path, text="": sent.append((to, path.exists())))
+    user = _user(db, roles=["Product Manager"], onboarded=True)
 
     emailed = pipeline.deliver(user, _results(), send_email=True, mark_seen=None)
     assert sent == [("a@example.com", True)]          # attachment existed when sent
@@ -49,7 +49,7 @@ def test_blank_recipient_falls_back_to_login_email(db, monkeypatch):
     sent = []
     monkeypatch.setattr(pipeline, "mail_configured", lambda: True)
     monkeypatch.setattr(pipeline, "send_report", lambda to, *a: sent.append(to))
-    user = _user(db, "b@example.com", email_to="")
+    user = _user(db, "b@example.com", email_to="", roles=["Product Manager"])
     pipeline.deliver(user, _results(), send_email=True, mark_seen=None)
     assert sent == ["b@example.com"]
 

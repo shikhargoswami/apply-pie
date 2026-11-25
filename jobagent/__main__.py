@@ -15,7 +15,7 @@ import argparse
 import logging
 import os
 
-from . import config  # loads .env before anything reads env vars
+from . import config  # noqa: F401  (loads .env before anything reads env vars)
 
 
 def main() -> None:
@@ -47,8 +47,11 @@ def main() -> None:
     if args.cmd == "testmail":
         from .mailer import send_report
 
-        send_report(args.to, f"[{config.APP_NAME}] Test email",
-                    "<p>Email sending works. Daily reports will arrive here.</p>", None)
+        from .emails import notice
+
+        body_html, body_text = notice("Email is working", "This is a test from the command line. "
+                                      "Daily shortlists will arrive at this address.", eyebrow="Test email")
+        send_report(args.to, "Test email: it works", body_html, None, body_text)
         print(f"Test email sent to {args.to}")
     elif args.cmd == "run":
         from .pipeline import run

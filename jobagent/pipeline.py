@@ -9,13 +9,12 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
-from . import analytics, persist, store
+from . import analytics, emails, persist, store
 from .config import REPORTS_DIR
 from .http import Http
-from .mailer import build_body, send_report, mail_configured
+from .mailer import send_report, mail_configured
 from .matching import build_title_matcher, experience_matches, format_experience, parse_experience
 from .models import Job, SourceResult
-from .config import APP_NAME
 from .report import IST, referral_message, report_name, write_excel
 from .sources import ADAPTERS, Ctx, apply_region, ctx_for
 
@@ -94,18 +93,19 @@ def deliver(user: dict, results: list[SourceResult], send_email: bool, mark_seen
 
         emailed, msg = False, ""
         to = s["email_to"] or user["email"]  # a blank "Send report to" means the login email
+        first = not analytics.user_did(user["id"], "first_email")
         if send_email:
             if not mail_configured():
                 msg = "Email skipped: email is not configured on the server."
+            elif not jobs and not first:
+                # An empty email every day teaches people to ignore us; only the first one says "nothing yet".
+                msg = "No new jobs, so no email was sent."
             else:
-                today = datetime.now(IST).strftime("%d %b %Y")
-                p1 = sum(j.priority.startswith("P1") for j in jobs)
-                subject = (f"[{APP_NAME}] {len(jobs)} new {'/'.join(s['roles'])} roles - {today}"
-                           + (f" ({p1} fresh)" if p1 else ""))
-                send_report(to, subject, build_body(jobs, results, s["roles"], s["years_experience"]), path)
+                subject, body_html, body_text = emails.daily(jobs, s)
+                send_report(to, subject, body_html, path if jobs else None, body_text)
                 emailed, msg = True, f"Emailed to {to}"
 
-        if emailed and not analytics.user_did(user["id"], "first_email"):
+        if emailed and first:
             analytics.record("first_email", user_id=user["id"], meta=str(len(jobs)))  # activation moment
         # Jobs count as "seen" only once emailed, so a failed email never loses them.
         if emailed or mark_seen:
