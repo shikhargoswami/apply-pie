@@ -105,7 +105,7 @@ make rollback TAG=v2026.11.03.1530  # if needed
 being shipped and backs up the prod database first. It then waits for `/healthz` to report the new version,
 and rolls back automatically if that fails. Accounts and history on the server are never overwritten.
 
-Other commands: `make status`, `make logs-prod`, `make logs-dev`, `make backup` (DB backups keep the newest 20 in
+Other commands: `make status`, `make logs-prod`, `make logs-dev`, `make backup` (DB backups are gzip-compressed, newest 10 kept in
 `~/jobagent/data/backups`).
 
 New server? Edit `deploy/hosts.env`; `deploy/setup-server.sh` installs Docker, firewall rules and swap on the first deploy.

@@ -93,24 +93,30 @@ def deliver(user: dict, results: list[SourceResult], send_email: bool, mark_seen
         sources = [{"company": r.company, "ats": r.ats, "found": len(r.jobs), "error": r.error} for r in results]
 
         emailed, msg = False, ""
+        to = s["email_to"] or user["email"]  # a blank "Send report to" means the login email
         if send_email:
-            if not (mail_configured() and s["email_to"]):
-                msg = "Email skipped: SMTP is not configured on the server or no recipient is set."
+            if not mail_configured():
+                msg = "Email skipped: email is not configured on the server."
             else:
                 today = datetime.now(IST).strftime("%d %b %Y")
                 p1 = sum(j.priority.startswith("P1") for j in jobs)
                 subject = (f"[{APP_NAME}] {len(jobs)} new {'/'.join(s['roles'])} roles - {today}"
                            + (f" ({p1} fresh)" if p1 else ""))
-                send_report(s["email_to"], subject, build_body(jobs, results, s["roles"], s["years_experience"]), path)
-                emailed, msg = True, f"Emailed to {s['email_to']}"
+                send_report(to, subject, build_body(jobs, results, s["roles"], s["years_experience"]), path)
+                emailed, msg = True, f"Emailed to {to}"
 
         # Jobs count as "seen" only once emailed, so a failed email never loses them.
         if emailed or mark_seen:
             store.mark_sent(user["id"], jobs, emailed)
+        report = path.name
+        if emailed:  # the inbox keeps the copy; don't store it on the server too
+            path.unlink(missing_ok=True)
+            report = None
         status = "ok" if not any(r.error for r in results) else "partial"
-        store.finish_run(run_id, status, len(jobs), path.name, sources, msg)
+        store.finish_run(run_id, status, len(jobs), report, sources, msg)
         log.info("user %s: %s, %d new jobs, %s", user["email"], status, len(jobs), msg)
-        return {"user": user["email"], "status": status, "new_jobs": len(jobs), "report": str(path), "message": msg}
+        return {"user": user["email"], "status": status, "new_jobs": len(jobs),
+                "report": str(path) if report else None, "message": msg}
     except Exception as e:
         log.exception("delivery failed for %s", user["email"])
         store.finish_run(run_id, "failed", 0, None, [], f"{type(e).__name__}: {e}")
