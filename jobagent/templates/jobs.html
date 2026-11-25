@@ -49,7 +49,7 @@
     <article class="item" data-filter-item data-group="{{ j.p }}" data-tags="{{ 'abroad' if j.relocation }}" data-text="{{ (j.title ~ ' ' ~ j.company ~ ' ' ~ (j.location or ''))|lower }}">
       <div class="co-avatar" style="--h:{{ j.company|hue }}">{{ j.company[0]|upper }}</div>
       <div style="min-width:0">
-        <a class="item-title" href="{{ j.url }}" target="_blank" rel="noopener">{{ j.title }}</a>
+        <a class="item-title" href="{{ j.url }}" target="_blank" rel="noopener" data-track="open_job" data-meta="{{ j.company }}">{{ j.title }}</a>
         <div class="item-meta"><span><b style="color:var(--ink-2)">{{ j.company }}</b></span>
           {% if j.location %}<span><svg class="i"><use href="#i-pin"/></svg>{{ j.location }}</span>{% endif %}</div>
         <div class="item-tags">
@@ -62,8 +62,8 @@
         </div>
       </div>
       <div class="item-actions">
-        <button type="button" class="btn secondary sm" data-copy="{{ j.referral }}" title="Copy the LinkedIn referral message"><svg class="i"><use href="#i-copy"/></svg><span>Referral msg</span></button>
-        <a class="btn secondary sm" href="{{ j.url }}" target="_blank" rel="noopener"><svg class="i"><use href="#i-external"/></svg>Open</a>
+        <button type="button" class="btn secondary sm" data-copy="{{ j.referral }}" data-track="copy_referral" data-meta="{{ j.company }}" title="Copy the LinkedIn referral message"><svg class="i"><use href="#i-copy"/></svg><span>Referral msg</span></button>
+        <a class="btn secondary sm" href="{{ j.url }}" target="_blank" rel="noopener" data-track="open_job" data-meta="{{ j.company }}"><svg class="i"><use href="#i-external"/></svg>Open</a>
         <form method="post" action="/jobs/{{ j.id }}/applied"><input type="hidden" name="applied" value="true">
           <button class="btn sm"><svg class="i"><use href="#i-check"/></svg>Applied</button></form>
       </div>

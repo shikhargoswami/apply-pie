@@ -41,6 +41,15 @@ CREATE TABLE IF NOT EXISTS runs (
     started_at TEXT, finished_at TEXT, status TEXT,
     new_jobs INTEGER, report TEXT, sources TEXT, message TEXT, user_id INTEGER
 );
+-- Analytics: page views, requests (latency) and product events. See analytics.py.
+CREATE TABLE IF NOT EXISTS events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts TEXT NOT NULL, kind TEXT NOT NULL,   -- view | req | signup | login | applied | copy_referral | ...
+    user_id INTEGER, visitor TEXT,          -- visitor = daily-rotating hash, never a raw IP
+    path TEXT, ref TEXT, device TEXT, status INTEGER, ms INTEGER, meta TEXT
+);
+CREATE INDEX IF NOT EXISTS events_kind_ts ON events (kind, ts);
+CREATE INDEX IF NOT EXISTS events_user_ts ON events (user_id, ts);
 -- Built-in companies already added once, so a later release adds new ones without
 -- bringing back built-ins an admin removed.
 CREATE TABLE IF NOT EXISTS seeded_companies (name TEXT PRIMARY KEY);
@@ -143,6 +152,11 @@ def get_user(uid: int) -> dict | None:
 def get_user_by_email(email: str) -> dict | None:
     with connect() as con:
         return _row(con.execute("SELECT * FROM users WHERE email=?", (email.lower(),)).fetchone())
+
+
+def set_admin(uid: int, is_admin: bool) -> None:
+    with connect() as con:
+        con.execute("UPDATE users SET is_admin=? WHERE id=?", (int(is_admin), uid))
 
 
 def all_users() -> list[dict]:
@@ -331,7 +345,8 @@ def mark_stale_runs_failed() -> None:
 
 # ---------------------------------------------------------------- notifications
 
-def prune(run_days: int, read_notification_days: int, unread_notification_days: int) -> dict:
+def prune(run_days: int, read_notification_days: int, unread_notification_days: int,
+          request_log_days: int = 30, event_days: int = 365) -> dict:
     """Delete old search history and notifications. Report files are handled by housekeeping."""
     def ago(days: int) -> str:
         return (datetime.now(timezone.utc) - timedelta(days=days)).isoformat(timespec="seconds")
@@ -339,7 +354,9 @@ def prune(run_days: int, read_notification_days: int, unread_notification_days: 
         runs = con.execute("DELETE FROM runs WHERE started_at < ? AND status != 'running'", (ago(run_days),)).rowcount
         notes = con.execute("DELETE FROM notifications WHERE (read=1 AND created_at < ?) OR created_at < ?",
                             (ago(read_notification_days), ago(unread_notification_days))).rowcount
-    return {"runs_deleted": runs, "notifications_deleted": notes}
+        events = con.execute("DELETE FROM events WHERE (kind='req' AND ts < ?) OR ts < ?",
+                             (ago(request_log_days), ago(event_days))).rowcount
+    return {"runs_deleted": runs, "notifications_deleted": notes, "events_deleted": events}
 
 
 def vacuum() -> None:

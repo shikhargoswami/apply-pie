@@ -29,6 +29,7 @@ keeps only **new** jobs that match your role and experience (nothing already sen
 | **Companies** | Every company in the search, its last result, and pause/remove controls. **Add a company** here (see below). |
 | **Settings** | Roles, years of experience, tolerance, email address, daily hour, profile and referral template, plus search history with Excel downloads. |
 | **Account** | Name, login email, password. |
+| **Admin** (admins only) | Analytics: visitors, sign-ups and funnel, engagement and retention, traffic sources, jobs delivered and applied, search time, response times, memory and disk, "what to watch" signals, and user/admin management. Visitors are counted without cookies. |
 
 **Accounts.** Anyone can create an account from the login page. The first account becomes the admin. Set `ALLOW_SIGNUP=0` to close sign-up.
 Each user has their own settings, emailed-job history, applied list and reports. The company list is shared.

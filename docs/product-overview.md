@@ -19,7 +19,7 @@
 3. [Who it's for](#3-who-its-for)
 4. [What Apply Pie is](#4-what-apply-pie-is)
 5. [Goals, non-goals and success metrics](#5-goals-non-goals-and-success-metrics)
-6. [Features](#6-features)
+6. [Features](#6-features) (incl. the [admin dashboard](#63-admin-dashboard-admin-admins-only))
 7. [How it works](#7-how-it-works)
 8. [User journeys](#8-user-journeys)
 9. [System design](#9-system-design)
@@ -106,7 +106,7 @@ public company job listings, the same ones the company's own careers page shows.
 - Coverage of every company in the world. The list is curated and can be extended.
 - A mobile app. The site works on phones.
 
-**Success metrics** (proposed; not instrumented yet):
+**Success metrics** (now visible on the [admin dashboard](#63-admin-dashboard-admin-admins-only)):
 
 | Metric | Why it matters | Target |
 |---|---|---|
@@ -141,12 +141,38 @@ public company job listings, the same ones the company's own careers page shows.
 | **Account** | Name, login email, password change, and a "Send test email" button |
 | **Header** | Notifications bell, light/dark toggle, account menu. On phones a bottom tab bar replaces the header tabs. |
 
-### 6.3 Referral messages
+### 6.3 Admin dashboard (`/admin`, admins only)
+A single page for the person running the site. It has a 7 / 30 / 90-day range, and every figure is compared with
+the previous period.
+
+| Section | What it answers |
+|---|---|
+| **What to watch** | Plain-language flags: searches near their 1-hour limit, low memory, a full disk, slow pages, server errors, failing sources, unsent emails, low sign-up rate, poor retention |
+| **Growth** | Visitors, sign-ups, visitor → sign-up conversion, active users; visitors per day; total accounts |
+| **Sign-up funnel** | Visited → opened sign-up → created account → received a job email → marked a job applied, with step-to-step conversion |
+| **Engagement** | Daily, weekly and monthly active users; stickiness (DAU/MAU); 7-day retention; share of new users who customised settings |
+| **Acquisition** | Traffic sources (referring sites and `?ref=` / `?utm_source=` tags), top pages, devices |
+| **Value delivered** | Emails sent, jobs delivered, applications, apply rate; delivered vs applied per day; fresh and abroad share; application pipeline; feature use (e.g. referral copies); top companies; searched roles |
+| **Scale & health** | Daily search time against its 1-hour budget, response times (median and slowest 5%) per page, server errors, memory, disk, database size, search outcomes, company sources failing |
+| **Users** | Every account with join date, last seen, what they search, jobs delivered and applied; make or remove admins |
+
+**How it's measured, and privacy:**
+- Page views, response times and product events (sign-up, log-in, applied, referral copied, job opened…) go to
+  an `events` table.
+- Visitors are counted **without cookies**: a daily-rotating hash of IP, browser and a server secret. Raw IPs are
+  never stored, the same person counts once per day, and bots and monitors are ignored.
+- Writes are buffered and flushed every 10 seconds.
+- Per-request timing rows are kept 30 days; other events 365 days.
+
+The first account is the admin. More admins can be made from the Users table, or with
+`python -m jobagent admin someone@example.com`.
+
+### 6.4 Referral messages
 The template supports these placeholders: `{referrer} {role} {company} {link} {job_id} {years} {name}
 {current_title} {experience_summary}`. Each job gets its own filled-in message, in the Excel sheet and through
 the **Referral msg** button.
 
-### 6.4 Accounts and sharing
+### 6.5 Accounts and sharing
 - Anyone can sign up. The **first account is the admin**.
 - Each user has their **own** settings, emailed-job history, applications and reports.
 - The **company list is shared**. Only the admin, or the person who added a company, can change it.
@@ -495,6 +521,7 @@ The server has a small disk and runs unattended, so nothing is allowed to grow w
 | **Excel reports** | Deleted **right after they're emailed**, since the inbox keeps the copy. Previews, and reports whose email failed, are kept **7 days** for download. |
 | **Search history** | Trimmed to **90 days** |
 | **Notifications** | Read ones removed after **30 days**, any after **90 days** |
+| **Analytics events** | Per-request timing rows 30 days; page views and product events 365 days |
 | **Database** | Compacted (`VACUUM`) after each clean-up |
 | **Emailed-job history** | **Never trimmed**: it's what guarantees a job is never sent twice |
 | **Database backups** | Taken before every production deploy; gzip-compressed, **newest 10** kept |
@@ -627,6 +654,7 @@ Domain `applypie.in` (GoDaddy DNS; `www` and the old `sslip.io` addresses redire
 | 22 Nov 2026 | UI refresh | Landing page, modern light/dark design, stats, filters, one-click referral copy, mobile tab bar |
 | 25 Nov 2026 | International | 68 companies abroad; relocation-only rule; ✈ tags, Abroad filter, settings switch |
 | 25 Nov 2026 | Storage + GitHub | Emailed reports deleted, daily housekeeping, capped logs, compressed backups; blank-recipient fix; code on GitHub with CI |
+| 25 Nov 2026 | Admin dashboard | Cookie-free analytics, sign-up funnel, engagement, delivery and scale metrics, "what to watch" signals, user and admin management |
 
 ---
 
