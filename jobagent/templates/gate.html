@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}{{ app_name }} · Private beta{% endblock %}
+{% block content %}
+<div class="auth">
+  <section class="card auth-card">
+    <img src="/static/logo.svg" alt="" width="44" height="44">
+    <h1 style="margin-top:14px">{{ app_name }} is in private beta</h1>
+    <p class="muted" style="margin:4px 0 22px">Enter your access code to continue.</p>
+    <form method="post" action="/gate" class="stack">
+      <input type="hidden" name="next" value="{{ next }}">
+      <div><label for="code">Access code</label><input id="code" name="code" autocomplete="off" autocapitalize="off" spellcheck="false" required autofocus></div>
+      <button class="btn block lg pill">Continue</button>
+    </form>
+    <div class="divider">Already have an account?</div>
+    <a class="btn secondary block pill" href="/login">Log in</a>
+    <p class="hint" style="text-align:center; margin-top:16px"><a href="/privacy">Privacy</a></p>
+  </section>
+</div>
+{% endblock %}

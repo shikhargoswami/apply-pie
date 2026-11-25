@@ -35,7 +35,7 @@
               {% if j.source == "manual" %}<span>added manually</span>{% endif %}</div>
           </div>
           {% if j.source == "manual" %}
-          <form method="post" action="/applied/{{ j.id }}/delete" onsubmit="return confirm('Delete this application?')"><button class="btn ghost sm" title="Delete"><svg class="i"><use href="#i-trash"/></svg></button></form>
+          <form method="post" action="/applied/{{ j.id }}/delete" data-confirm="Delete this application?"><button class="btn ghost sm" title="Delete"><svg class="i"><use href="#i-trash"/></svg></button></form>
           {% else %}
           <form method="post" action="/jobs/{{ j.id }}/applied"><input type="hidden" name="applied" value="false"><button class="btn ghost sm" title="Move back to Jobs"><svg class="i"><use href="#i-undo"/></svg>Undo</button></form>
           {% endif %}

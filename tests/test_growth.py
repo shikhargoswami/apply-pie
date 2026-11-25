@@ -32,7 +32,7 @@ def test_landing_page_content_and_seo(client, db):
         assert text in page, text
     n = sum(1 for c in db.list_companies() if c["status"] == "active" and c["enabled"])
     assert f"{n} companies" in page
-    assert 'name="robots" content="noindex"' in page          # non-production sites stay out of search engines
+    assert 'name="robots" content="noindex, nofollow"' in page          # non-production sites stay out of search engines
 
 
 def test_robots_and_sitemap(client):

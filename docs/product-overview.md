@@ -9,7 +9,7 @@
 |---|---|
 | **Product** | Apply Pie: web app + daily email agent. Free during beta. |
 | **Live** | Production: https://applypie.in · Test (dev): https://dev.applypie.in |
-| **Status** | Production and dev both run release `v2026.11.25.1555`: any-role product, landing page, onboarding, admin dashboard with growth analytics. |
+| **Status** | Private beta: both sites need an access code or an account (see [§11.1](#111-private-beta)). |
 | **Code** | https://github.com/shikhargoswami/apply-pie (private): `jobagent/` Python package, `config/companies.yaml`, `deploy/` |
 | **Doc owner** | Product |
 | **Last updated** | 25 Nov 2026 |
@@ -675,15 +675,49 @@ Domain `applypie.in` (GoDaddy DNS; `www` and the old `sslip.io` addresses redire
 
 ## 11. Security and privacy
 
-- Passwords are hashed with PBKDF2-SHA256 (240k iterations). Sessions use signed cookies, HTTPS-only on hosted sites.
-- Each user sees only their own jobs, applications and reports. Report downloads are checked against the owner.
-- Secrets (email password, keys) live in `.env.*` files on the server, never in the code repository.
-- Redirects after actions never send users to other websites.
-- Apply Pie reads only public job listings. It stores no third-party credentials.
-- **Open gaps** (see [Roadmap](#14-roadmap)):
-  - No email verification at sign-up, so someone could make the site email an address they don't own.
-  - No CSRF tokens on forms.
-  - No login rate limiting.
+### 11.1 Private beta
+Both sites run in **private mode** (`PRIVATE_MODE=1`, set per site in `deploy/stack/docker-compose.yml`).
+- Visitors see only a neutral gate ("Apply Pie is in private beta"), the log-in page and the privacy page. The gate
+  page carries no product description and no social preview, and the design files (landing styles and scripts,
+  preview image) aren't served.
+- An **access code** (`ACCESS_CODE` in `.env.prod` / `.env.dev`, several allowed, comma-separated) unlocks the site
+  for that browser. **Existing users just log in.**
+- Search engines are told to stay away (`robots.txt: Disallow: /`, `noindex` everywhere) while private.
+- Code attempts are rate-limited (10 per 15 minutes per IP).
+- **Going public later:** set `PRIVATE_MODE` to `"0"` for production and redeploy.
+
+### 11.2 Security principles
+
+| Principle | How it's applied |
+|---|---|
+| **Encrypt in transit** | HTTPS everywhere (Caddy + Let's Encrypt), HTTP → HTTPS redirect, HSTS for a year |
+| **Protect credentials** | Passwords stored as PBKDF2-SHA256 (240k rounds, per-user salt); constant-time comparisons |
+| **Stop brute force** | Log-in limited to 8 failures per 15 min per IP and per email; access-code attempts limited too |
+| **Secure sessions** | Signed cookie, HttpOnly, Secure, SameSite=Lax, 30-day expiry; **changing your password signs out every other device**; signed-in pages are never cached |
+| **Block cross-site attacks** | Form posts from other sites are rejected (Origin check); a strict Content-Security-Policy allows only our own scripts, with no inline scripts or handlers; the site can't be framed (clickjacking); no MIME sniffing |
+| **Least privilege** | Each user sees only their own data; report downloads are owner-checked; admin pages are admin-only; nobody can remove their own admin access, and the last admin can't delete their account |
+| **Minimise attack surface** | API docs and schema endpoints are turned off; private mode hides everything else; redirects only go to our own pages |
+| **Keep secrets out of code** | Email password and access codes live only in `.env.*` files on the server (mode 600), never in git; git history was scanned before the first push |
+| **Recoverable** | Database backup before every production deploy; tagged releases with one-command rollback; automatic rollback if a deploy fails its health check |
+| **Verified changes** | 100 automated tests (including security tests) and lint run before every push and deploy; CI on GitHub |
+
+### 11.3 Privacy principles
+
+| Principle | How it's applied |
+|---|---|
+| **Collect the minimum** | Email, optional name, job preferences. No phone, no CV, no location tracking |
+| **No tracking cookies** | One sign-in cookie. Visitors are counted with a daily-rotating hash; **IP addresses are never stored**; bots excluded |
+| **Purpose limitation** | Data is used only to find and send jobs and to improve the product; never sold or shared |
+| **Retention limits** | Emailed reports deleted on send, previews after 7 days; history 90 days; analytics 30 days (timings) to 1 year |
+| **Transparency** | A plain-language [privacy page](https://applypie.in/privacy), linked from every page footer and the gate |
+| **User control** | **Download my data** (JSON) and **Delete my account** (immediate, complete erasure) on the Account page; one-click email opt-out |
+| **Data location** | Single server in Mumbai, India |
+
+### 11.4 Still open (see [Roadmap](#14-roadmap))
+- Email verification at sign-up and "forgot password".
+- Two-factor sign-in for admins; an admin audit log.
+- Run the app container as a non-root user; automated dependency and image vulnerability scanning.
+- A formal privacy policy and terms reviewed for India's DPDP Act before public launch.
 
 ---
 
@@ -729,7 +763,7 @@ Domain `applypie.in` (GoDaddy DNS; `www` and the old `sslip.io` addresses redire
 
 **Now: trust and launch readiness**
 1. Email verification at sign-up, plus "forgot password".
-2. CSRF protection, login rate limiting, and a cap on test emails.
+2. Two-factor sign-in for admins, an admin audit log and a cap on test emails.
 3. Launch on LinkedIn, WhatsApp communities and college groups with tagged links (`?ref=…`); read the dashboard weekly.
 
 **Next: activation and reliability**
@@ -758,6 +792,7 @@ Domain `applypie.in` (GoDaddy DNS; `www` and the old `sslip.io` addresses redire
 | 25 Nov 2026 | International | 68 companies abroad; relocation-only rule; ✈ tags, Abroad filter, settings switch |
 | 25 Nov 2026 | Storage + GitHub | Emailed reports deleted, daily housekeeping, capped logs, compressed backups; blank-recipient fix; code on GitHub with CI |
 | 25 Nov 2026 | Admin dashboard | Cookie-free analytics, sign-up funnel, engagement, delivery and scale metrics, "what to watch" signals, user and admin management |
+| 25 Nov 2026 | Private beta + security | Access-code gate, security headers and CSP, CSRF check, log-in rate limits, sign-out-everywhere on password change, privacy page, download and delete my data |
 | 25 Nov 2026 | Any role + landing page | Role-agnostic product; Apple-style landing page; 2-step onboarding with instant first search; getting-started checklist; landing, activation and demand analytics; SEO and social previews |
 
 ---

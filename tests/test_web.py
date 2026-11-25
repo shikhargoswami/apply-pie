@@ -63,7 +63,9 @@ def test_users_cannot_see_each_others_applications(client, db):
 def test_dismiss_never_redirects_off_site(client):
     signup(client)
     r = client.post("/notifications/dismiss", headers={"referer": "https://evil.example/x"}, follow_redirects=False)
-    assert "evil" not in r.headers["location"]
+    assert r.status_code == 403                       # cross-site posts are blocked outright
+    r = client.post("/notifications/dismiss", headers={"referer": "http://testserver/companies"}, follow_redirects=False)
+    assert r.headers["location"].endswith("/companies")
 
 
 def test_non_prod_badge(client):

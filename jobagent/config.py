@@ -28,6 +28,15 @@ COMPANIES_FILE = Path(os.environ.get("JOBAGENT_COMPANIES", ROOT / "config" / "co
 
 APP_NAME = "Apply Pie"
 
+def private_mode() -> bool:
+    """Private beta: visitors need an access code (or an account) to see anything but the gate."""
+    return os.environ.get("PRIVATE_MODE", "0") == "1"
+
+
+def access_codes() -> list[str]:
+    return [c.strip() for c in os.environ.get("ACCESS_CODE", "").split(",") if c.strip()]
+
+
 # Public address, used in emails, the sitemap and social previews.
 SITE_URL = os.environ.get("SITE_URL", "https://applypie.in").rstrip("/")
 
