@@ -76,7 +76,7 @@ def test_non_prod_badge(client):
 def test_branding(client):
     signup(client)
     page = client.get("/jobs").text
-    assert "<title>Apply Pie</title>" in page and "Job Agent" not in page
+    assert "<title>TEST · Apply Pie</title>" in page and "Job Agent" not in page   # non-prod sites say so in the tab
 
 
 def test_landing_page_for_visitors(client):
@@ -107,3 +107,12 @@ def test_jobs_page_offers_referral_copy(client, db):
     assert "Product Manager" in page and "Referral msg" in page
     assert "Acme (https://acme.test/jobs/77)" in page   # default template filled in
     assert 'data-group="P1"' in page
+
+
+def test_production_title_has_no_environment_label(client, monkeypatch):
+    import jobagent.web as web
+    monkeypatch.setattr(web, "APP_ENV", "prod")
+    signup(client)
+    client.post("/logout")
+    title = client.get("/login").text.split("<title>")[1].split("</title>")[0]
+    assert title == "Apply Pie"

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>{% block title %}{{ app_name }}{% endblock %}</title>
+<title>{% if app_env != "prod" %}{{ app_env|upper }} · {% endif %}{% block title %}{{ app_name }}{% endblock %}</title>
 {% if not private %}
 {% set page_desc = "Apply Pie checks official company careers pages every day and sends you only the new jobs that fit your role and experience, freshest first, with a referral message ready to send. Free during beta." %}
 <meta name="description" content="{{ page_desc }}">
