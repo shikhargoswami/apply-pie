@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Reset your password · {{ app_name }}{% endblock %}
+{% block content %}
+<div class="auth">
+  <section class="card auth-card">
+    {% if step == "ask" %}
+    <h1>Forgot your password?</h1>
+    <p class="muted" style="margin:4px 0 22px">Enter your account's email and we'll send you a link to choose a new one.</p>
+    <form method="post" action="/forgot" class="stack">
+      <div><label for="email">Email</label><input id="email" name="email" type="email" autocomplete="email" required autofocus></div>
+      <button class="btn block lg pill">Send reset link</button>
+    </form>
+    <div class="divider">Remembered it?</div>
+    <a class="btn secondary block pill" href="/login">Back to log in</a>
+
+    {% elif step == "sent" %}
+    <h1>Check your inbox</h1>
+    <p class="muted" style="margin:4px 0 18px">If there's an account for <b style="color:var(--ink)">{{ email }}</b>, we've sent a link to reset its password.
+      It works for one hour.</p>
+    <p class="hint" style="margin:0 0 20px">Nothing after a few minutes? Check your spam folder, or make sure you used the email you signed up with.</p>
+    <a class="btn secondary block pill" href="/login">Back to log in</a>
+
+    {% elif step == "reset" %}
+    <h1>Choose a new password</h1>
+    <p class="muted" style="margin:4px 0 22px">You'll be signed in here and signed out on every other device.</p>
+    <form method="post" action="/reset" class="stack">
+      <input type="hidden" name="token" value="{{ token }}">
+      <div><label for="password">New password</label>
+        <div class="pw"><input id="password" name="password" type="password" minlength="8" autocomplete="new-password" required autofocus>
+          <button type="button" class="pw-toggle" data-pw-toggle aria-label="Show password">Show</button></div>
+        <div class="hint">At least 8 characters.</div></div>
+      <button class="btn block lg pill">Save and sign in</button>
+    </form>
+
+    {% else %}
+    <h1>This link has expired</h1>
+    <p class="muted" style="margin:4px 0 22px">Reset links work for one hour and only once. Ask for a new one and use it right away.</p>
+    <a class="btn block lg pill" href="/forgot">Send a new link</a>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

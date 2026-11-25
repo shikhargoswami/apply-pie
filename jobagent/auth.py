@@ -81,3 +81,35 @@ class RateLimiter:
 
 login_limiter = RateLimiter(limit=8, window=15 * 60)   # per IP and per email
 gate_limiter = RateLimiter(limit=10, window=15 * 60)   # per IP
+reset_limiter = RateLimiter(limit=5, window=60 * 60)   # reset emails per IP and per address
+
+
+# ------------------------------------------------------------------ password reset links
+
+RESET_MAX_AGE = 60 * 60  # a reset link works for one hour
+
+
+def password_stamp(password_hash: str) -> str:
+    """Changes whenever the password changes; used to end old sessions and reset links."""
+    return hashlib.sha256(password_hash.encode()).hexdigest()[:16]
+
+
+def reset_token(user: dict) -> str:
+    """A signed token naming the user and their current password. It expires after RESET_MAX_AGE and
+    stops working as soon as the password changes, so each link can be used only once."""
+    from itsdangerous import URLSafeTimedSerializer
+    s = URLSafeTimedSerializer(session_secret(), salt="password-reset")
+    return s.dumps({"uid": user["id"], "pw": password_stamp(user["password_hash"])})
+
+
+def read_reset_token(token: str, get_user) -> dict | None:
+    """The user a valid, unexpired, unused token belongs to, else None."""
+    from itsdangerous import BadSignature, URLSafeTimedSerializer
+    try:
+        data = URLSafeTimedSerializer(session_secret(), salt="password-reset").loads(token, max_age=RESET_MAX_AGE)
+    except (BadSignature, ValueError):  # covers expired and tampered tokens
+        return None
+    user = get_user(data.get("uid"))
+    if not user or not hmac.compare_digest(data.get("pw", ""), password_stamp(user["password_hash"])):
+        return None
+    return user
