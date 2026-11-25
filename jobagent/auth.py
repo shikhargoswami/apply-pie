@@ -1,10 +1,12 @@
-"""Password hashing (PBKDF2-SHA256, stdlib only) and the session secret."""
+"""Password hashing (PBKDF2-SHA256, stdlib only), the session secret and brute-force rate limiting."""
 from __future__ import annotations
 
 import hashlib
 import hmac
 import os
 import secrets
+import threading
+import time
 
 from .config import DATA_DIR
 
@@ -41,3 +43,41 @@ def session_secret() -> str:
 def signup_open(user_count: int) -> bool:
     """The first account is always allowed (it becomes admin); ALLOW_SIGNUP=0 closes sign-up after that."""
     return user_count == 0 or os.environ.get("ALLOW_SIGNUP", "1") == "1"
+
+
+class RateLimiter:
+    """In-memory failure counter: after `limit` failures within `window` seconds, a key is blocked
+    until the window passes. Per process, which is fine for one server; resets on restart."""
+
+    def __init__(self, limit: int, window: int):
+        self.limit, self.window = limit, window
+        self._hits: dict[str, list[float]] = {}
+        self._lock = threading.Lock()
+
+    def _recent(self, key: str, now: float) -> list[float]:
+        hits = [t for t in self._hits.get(key, []) if now - t < self.window]
+        self._hits[key] = hits
+        return hits
+
+    def blocked(self, *keys: str) -> bool:
+        now = time.time()
+        with self._lock:
+            return any(len(self._recent(k, now)) >= self.limit for k in keys if k)
+
+    def fail(self, *keys: str) -> None:
+        now = time.time()
+        with self._lock:
+            if len(self._hits) > 20000:  # don't grow without bound under attack
+                self._hits.clear()
+            for k in keys:
+                if k:
+                    self._recent(k, now).append(now)
+
+    def reset(self, *keys: str) -> None:
+        with self._lock:
+            for k in keys:
+                self._hits.pop(k, None)
+
+
+login_limiter = RateLimiter(limit=8, window=15 * 60)   # per IP and per email
+gate_limiter = RateLimiter(limit=10, window=15 * 60)   # per IP

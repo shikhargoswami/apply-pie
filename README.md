@@ -39,7 +39,11 @@ analytics on the admin dashboard (`/admin`).
 | **Account** | Name, login email, password. |
 | **Admin** (admins only) | Analytics: visitors, sign-ups and funnel, engagement and retention, traffic sources, jobs delivered and applied, search time, response times, memory and disk, "what to watch" signals, and user/admin management. Visitors are counted without cookies. |
 
-**Accounts.** Anyone can create an account from the login page. The first account becomes the admin. Set `ALLOW_SIGNUP=0` to close sign-up.
+**Accounts.** The first account becomes the admin. Set `ALLOW_SIGNUP=0` to close sign-up.
+
+**Private beta.** With `PRIVATE_MODE=1` (on for both hosted sites) visitors need an access code (`ACCESS_CODE` in
+`.env.prod` / `.env.dev`) or an account to see anything beyond the gate. Security and privacy measures are listed in
+[docs/product-overview.md §11](docs/product-overview.md#11-security-and-privacy).
 Each user has their own settings, emailed-job history, applied list and reports. The company list is shared.
 One search per hour serves every user due at that hour.
 

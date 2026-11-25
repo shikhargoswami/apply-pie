@@ -155,6 +155,36 @@ def get_user_by_email(email: str) -> dict | None:
         return _row(con.execute("SELECT * FROM users WHERE email=?", (email.lower(),)).fetchone())
 
 
+def export_user(uid: int) -> dict:
+    """Everything stored about one user, for "Download my data"."""
+    with connect() as con:
+        user = dict(con.execute("SELECT id, email, name, is_admin, settings, created_at FROM users WHERE id=?",
+                                (uid,)).fetchone())
+        user["settings"] = json.loads(user["settings"] or "{}")
+        tables = {
+            "jobs_and_applications": "SELECT company, title, url, location, posted_at, experience, priority, "
+                                     "relocation, first_seen, emailed_at, applied_at, app_status, notes, source "
+                                     "FROM user_jobs WHERE user_id=?",
+            "searches": "SELECT started_at, finished_at, status, new_jobs, message FROM runs WHERE user_id=?",
+            "notifications": "SELECT created_at, level, message, read FROM notifications WHERE user_id=?",
+            "activity": "SELECT ts, kind, path, device, meta FROM events WHERE user_id=?",
+            "companies_added": "SELECT name, input_url, status, created_at FROM companies WHERE added_by=?",
+        }
+        out = {"account": user, **{k: [dict(r) for r in con.execute(sql, (uid,))] for k, sql in tables.items()}}
+    out["exported_at"] = now_iso()
+    return out
+
+
+def delete_user(uid: int) -> None:
+    """Erase an account and everything tied to it. Companies the user added stay in the shared list,
+    but no longer point to them."""
+    with connect() as con:
+        for sql in ("DELETE FROM user_jobs WHERE user_id=?", "DELETE FROM runs WHERE user_id=?",
+                    "DELETE FROM notifications WHERE user_id=?", "DELETE FROM events WHERE user_id=?",
+                    "UPDATE companies SET added_by=NULL WHERE added_by=?", "DELETE FROM users WHERE id=?"):
+            con.execute(sql, (uid,))
+
+
 def set_admin(uid: int, is_admin: bool) -> None:
     with connect() as con:
         con.execute("UPDATE users SET is_admin=? WHERE id=?", (int(is_admin), uid))

@@ -11,6 +11,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import quote, urlparse
 
+import hashlib
+import hmac
+import json
+
 import httpx
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
@@ -21,8 +25,9 @@ from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
 from . import analytics, housekeeping, persist, store
-from .auth import hash_password, session_secret, signup_open, verify_password
-from .config import APP_ENV, APP_NAME, APP_VERSION, POPULAR_ROLES, REPORTS_DIR, SITE_URL
+from .auth import gate_limiter, hash_password, login_limiter, session_secret, signup_open, verify_password
+from .config import (APP_ENV, APP_NAME, APP_VERSION, POPULAR_ROLES, REPORTS_DIR, SITE_URL, access_codes,
+                     private_mode)
 from .detect import count_matching, describe, verify_company
 from .housekeeping import REPORT_DAYS
 from .mailer import send_report, mail_configured
@@ -83,10 +88,10 @@ async def lifespan(_app):
     store.init_db()
     store.mark_stale_runs_failed()
     if persist.enabled():
-        scheduler.add_job(persist.safe_sync, "interval", minutes=3, id="sync", coalesce=True)
+        scheduler.add_job(persist.safe_sync, "interval", minutes=3, id="sync", coalesce=True, replace_existing=True)
     if os.environ.get("SELF_URL"):
-        scheduler.add_job(keep_awake, "interval", hours=4, id="keepawake", coalesce=True)
-    scheduler.add_job(analytics.safe_flush, "interval", seconds=10, id="analytics", coalesce=True)
+        scheduler.add_job(keep_awake, "interval", hours=4, id="keepawake", coalesce=True, replace_existing=True)
+    scheduler.add_job(analytics.safe_flush, "interval", seconds=10, id="analytics", coalesce=True, replace_existing=True)
     # Daily tidy-up at 03:30 IST (reports, old history, database compaction), plus once at startup.
     scheduler.add_job(housekeeping.safe_cleanup, CronTrigger(hour=3, minute=30), id="housekeeping",
                       replace_existing=True, misfire_grace_time=3600, coalesce=True)
@@ -96,7 +101,8 @@ async def lifespan(_app):
         scheduler.add_job(run_scheduled, CronTrigger(minute=0), id="hourly", replace_existing=True,
                           misfire_grace_time=1800, coalesce=True)
     if scheduler.get_jobs():
-        scheduler.start()
+        if not scheduler.running:
+            scheduler.start()
     yield
     if scheduler.running:
         scheduler.shutdown(wait=False)
@@ -104,8 +110,35 @@ async def lifespan(_app):
     persist.safe_sync()
 
 
-app = FastAPI(title=APP_NAME, lifespan=lifespan)
+app = FastAPI(title=APP_NAME, lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
+
+# ---------------------------------------------------------------- private beta gate
+# Registered before SessionMiddleware so it runs inside it and can read the session.
+GATE_OPEN = {"/gate", "/login", "/logout", "/privacy", "/healthz", "/robots.txt", "/favicon.ico"}
+GATE_STATIC = {"/static/app.css", "/static/app.js", "/static/theme.js", "/static/logo.svg"}
+
+
+def _safe_next(path: str | None) -> str:
+    return path if path and path.startswith("/") and not path.startswith("//") else "/"
+
+
+@app.middleware("http")
+async def private_gate(request: Request, call_next):
+    """While PRIVATE_MODE=1, everything except the gate, log-in and privacy page needs an access code
+    or an account. Logged-in users and visitors who entered a valid code pass through."""
+    path = request.url.path
+    if (not private_mode() or path in GATE_OPEN or path in GATE_STATIC
+            or request.session.get("uid") or request.session.get("gate")):
+        return await call_next(request)
+    if path == "/e":
+        return Response(status_code=204)
+    if request.method == "GET" and not path.startswith("/static"):
+        target = path + (f"?{request.url.query}" if request.url.query else "")
+        return RedirectResponse(f"/gate?next={quote(target)}", status_code=303)
+    return PlainTextResponse("Not found", status_code=404)
+
+
 app.add_middleware(SessionMiddleware, secret_key=session_secret(), same_site="lax",
                    https_only=os.environ.get("HTTPS_ONLY", "0") == "1", max_age=30 * 24 * 3600)
 
@@ -133,7 +166,49 @@ async def track_requests(request: Request, call_next):
     return response
 
 
+# Strict browser security policy: only our own scripts run (no inline scripts or handlers), the site
+# can't be framed, and nothing is loaded from other sites except Google Fonts.
+CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+       "font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; "
+       "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'")
+
+
+@app.middleware("http")
+async def security(request: Request, call_next):
+    """Outermost layer: block cross-site form posts (CSRF) and add security headers to every response."""
+    if request.method not in ("GET", "HEAD", "OPTIONS"):
+        source = request.headers.get("origin") or request.headers.get("referer")
+        if source and urlparse(source).netloc != request.url.netloc:
+            return PlainTextResponse("Cross-site request blocked", status_code=403)
+    response = await call_next(request)
+    h = response.headers
+    h.setdefault("Content-Security-Policy", CSP)
+    h["X-Content-Type-Options"] = "nosniff"
+    h["X-Frame-Options"] = "DENY"
+    h["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    h["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=()"
+    h["Cross-Origin-Opener-Policy"] = "same-origin"
+    if os.environ.get("HTTPS_ONLY", "0") == "1":
+        h["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    if private_mode() or APP_ENV != "prod":
+        h["X-Robots-Tag"] = "noindex, nofollow"
+    if (request.scope.get("session") or {}).get("uid") and h.get("content-type", "").startswith("text/html"):
+        h["Cache-Control"] = "no-store"  # signed-in pages never sit in shared or back-button caches
+    return response
+
+
 # ---------------------------------------------------------------- helpers
+
+def _password_stamp(user: dict) -> str:
+    """Changes whenever the password changes, so old sessions stop working."""
+    return hashlib.sha256(user["password_hash"].encode()).hexdigest()[:16]
+
+
+def _start_session(request: Request, user: dict) -> None:
+    request.session.clear()
+    request.session["uid"] = user["id"]
+    request.session["pw"] = _password_stamp(user)
+
 
 class LoginRequired(Exception):
     pass
@@ -147,9 +222,12 @@ def _to_login(request: Request, _exc):
 def current_user(request: Request) -> dict:
     uid = request.session.get("uid")
     user = store.get_user(uid) if uid else None
-    if not user:
+    stamp = request.session.get("pw")
+    if not user or (stamp and stamp != _password_stamp(user)):
         request.session.clear()
         raise LoginRequired()
+    if not stamp:  # sessions from before password stamps
+        request.session["pw"] = _password_stamp(user)
     return user
 
 
@@ -165,7 +243,7 @@ def render(request: Request, name: str, user: dict | None, **ctx):
     msg = request.session.pop("flash", None)
     base = {"user": user, "flash": msg, "tab": name.split(".")[0], "smtp_ok": mail_configured(),
             "running": is_running(), "app_name": APP_NAME, "app_env": APP_ENV, "app_version": APP_VERSION,
-            "site_url": SITE_URL}
+            "site_url": SITE_URL, "private": private_mode()}
     if user:
         base["notifications"] = store.unread_notifications(user["id"])
         base["s"] = store.user_settings(user)
@@ -192,15 +270,52 @@ def login_page(request: Request):
 
 @app.post("/login")
 def login(request: Request, email: str = Form(...), password: str = Form(...)):
-    user = store.get_user_by_email(email.strip().lower())
+    email = email.strip().lower()
+    ip = analytics.client_ip(request)
+    if login_limiter.blocked(ip, email):
+        flash(request, "Too many attempts. Wait 15 minutes and try again.", "error")
+        return back("/login")
+    user = store.get_user_by_email(email)
     if not user or not verify_password(password, user["password_hash"]):
+        login_limiter.fail(ip, email)
         analytics.event(request, "login_failed")
         flash(request, "Wrong email or password.", "error")
         return back("/login")
-    request.session.clear()
-    request.session["uid"] = user["id"]
+    login_limiter.reset(email)
+    _start_session(request, user)
     analytics.event(request, "login", user["id"])
     return back("/jobs")
+
+
+# ---------------------------------------------------------------- private beta gate pages
+
+@app.get("/gate")
+def gate_page(request: Request):
+    if not private_mode() or request.session.get("gate") or request.session.get("uid"):
+        return back(_safe_next(request.query_params.get("next")))
+    return render(request, "gate.html", None, next=_safe_next(request.query_params.get("next")))
+
+
+@app.post("/gate")
+def gate_enter(request: Request, code: str = Form(""), next: str = Form("/")):
+    ip = analytics.client_ip(request)
+    if gate_limiter.blocked(ip):
+        flash(request, "Too many attempts. Wait 15 minutes and try again.", "error")
+        return back("/gate")
+    if any(hmac.compare_digest(code.strip().lower(), c.lower()) for c in access_codes()):
+        request.session["gate"] = True
+        analytics.event(request, "gate_pass")
+        return back(_safe_next(next))
+    gate_limiter.fail(ip)
+    analytics.event(request, "gate_fail")
+    flash(request, "That code didn't work. Check it and try again.", "error")
+    return back("/gate?next=" + quote(_safe_next(next)))
+
+
+@app.get("/privacy")
+def privacy_page(request: Request):
+    uid = request.session.get("uid")
+    return render(request, "privacy.html", store.get_user(uid) if uid else None)
 
 
 @app.get("/signup")
@@ -240,8 +355,7 @@ def signup(request: Request, name: str = Form(""), email: str = Form(...), passw
     if role:
         store.save_user_settings(uid, {"roles": _clean_roles(role)})
     analytics.event(request, "signup", uid, meta=role[:60] or None)
-    request.session.clear()
-    request.session["uid"] = uid
+    _start_session(request, store.get_user(uid))
     return back("/welcome")
 
 
@@ -317,6 +431,8 @@ def home(request: Request):
 
 @app.get("/robots.txt")
 def robots():
+    if private_mode():
+        return PlainTextResponse("User-agent: *\nDisallow: /\n")
     private = ["/jobs", "/applied", "/companies", "/settings", "/account", "/admin", "/welcome", "/reports", "/e"]
     lines = ["User-agent: *", "Allow: /", *(f"Disallow: {p}" for p in private), f"Sitemap: {SITE_URL}/sitemap.xml"]
     return PlainTextResponse("\n".join(lines) + "\n")
@@ -324,6 +440,8 @@ def robots():
 
 @app.get("/sitemap.xml")
 def sitemap():
+    if private_mode():
+        raise HTTPException(404)
     urls = "".join(f"<url><loc>{SITE_URL}{p}</loc></url>" for p in ("/", "/signup", "/login"))
     return Response('<?xml version="1.0" encoding="UTF-8"?>'
                     f'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{urls}</urlset>',
@@ -597,8 +715,33 @@ def account_password(request: Request, current: str = Form(...), new: str = Form
         flash(request, "New password must be 8+ characters and match the confirmation.", "error")
     else:
         store.update_user(user["id"], password_hash=hash_password(new))
-        flash(request, "Password changed.")
+        _start_session(request, store.get_user(user["id"]))  # other devices are signed out
+        flash(request, "Password changed. You've been signed out everywhere else.")
     return back("/account")
+
+
+@app.get("/account/export")
+def account_export(user=Depends(current_user)):
+    data = json.dumps(store.export_user(user["id"]), indent=2, default=str)
+    return Response(data, media_type="application/json",
+                    headers={"Content-Disposition": 'attachment; filename="applypie-my-data.json"'})
+
+
+@app.post("/account/delete")
+def account_delete(request: Request, password: str = Form(...), user=Depends(current_user)):
+    if not verify_password(password, user["password_hash"]):
+        flash(request, "That password is wrong, so nothing was deleted.", "error")
+        return back("/account")
+    if user["is_admin"] and sum(u["is_admin"] for u in store.all_users()) == 1:
+        flash(request, "You're the only admin. Make someone else an admin first.", "error")
+        return back("/account")
+    folder = REPORTS_DIR / f"u{user['id']}"
+    for f in folder.glob("*"):
+        f.unlink(missing_ok=True)
+    store.delete_user(user["id"])
+    request.session.clear()
+    flash(request, "Your account and all its data have been deleted.")
+    return back("/login")
 
 
 @app.post("/account/testmail")

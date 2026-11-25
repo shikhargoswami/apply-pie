@@ -18,6 +18,7 @@ services:
     environment:
       APP_ENV: prod
       SITE_URL: https://${PROD_DOMAIN}
+      PRIVATE_MODE: "1"     # private beta: access code or account needed (code in .env.prod)
       HTTPS_ONLY: "1"
       RUN_SCHEDULER: "1"    # daily searches + emails
     volumes: ["./data:/app/data"]
@@ -33,6 +34,7 @@ services:
     environment:
       APP_ENV: dev
       SITE_URL: https://${DEV_DOMAIN}
+      PRIVATE_MODE: "1"
       HTTPS_ONLY: "1"
       RUN_SCHEDULER: "0"
     volumes: ["./data-dev:/app/data"]

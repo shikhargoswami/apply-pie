@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Privacy · {{ app_name }}{% endblock %}
+{% block content %}
+<article class="card prose">
+  <h1>Privacy, in plain words</h1>
+  <p class="muted">Last updated 25 November 2026.</p>
+
+  <h2>What we collect, and why</h2>
+  <ul>
+    <li><b>Your account:</b> email, an optional name, and a password stored only as a salted hash (PBKDF2-SHA256), never as text.</li>
+    <li><b>Your job search:</b> the roles, experience, delivery time and referral-message profile you give us, used only to find and send your jobs.</li>
+    <li><b>Your activity in {{ app_name }}:</b> jobs we sent you, ones you marked applied, your notes, and actions like copying a referral message. These power your lists and the product's own statistics.</li>
+    <li><b>Website visits:</b> counted <b>without tracking cookies</b>. A visitor is a scrambled code made from the network address, browser and a secret, and it changes every day. We never store IP addresses.</li>
+  </ul>
+
+  <h2>Cookies</h2>
+  <p>One cookie, to keep you signed in (and to remember your private-beta access code). No advertising or third-party tracking cookies.</p>
+
+  <h2>Who we share it with</h2>
+  <p>Nobody sells or receives your data. Emails are sent through our email provider. Job links go to the companies' own sites; when you open one, that site's privacy policy applies.</p>
+
+  <h2>How long we keep it</h2>
+  <ul>
+    <li>Emailed Excel reports are deleted from our server as soon as they're sent; previews after 7 days.</li>
+    <li>Search history 90 days; notifications up to 90 days; visit statistics up to 1 year.</li>
+    <li>Your account data stays until you delete your account.</li>
+  </ul>
+
+  <h2>Your choices</h2>
+  <ul>
+    <li><b>Download your data</b> at any time from <a href="/account">Account</a> (a JSON file).</li>
+    <li><b>Delete your account</b> from <a href="/account">Account</a>. Everything tied to it is erased immediately.</li>
+    <li><b>Stop the daily email</b> with one switch in <a href="/settings">Settings</a>.</li>
+  </ul>
+
+  <h2>Security</h2>
+  <p>Everything is served over HTTPS. Sign-in is rate-limited, sessions end everywhere when you change your password,
+    pages are protected against framing and cross-site requests, and only our own code runs in your browser. Data is stored on
+    a server in Mumbai, India, with compressed backups.</p>
+
+  <h2>Questions</h2>
+  <p>Reply to any {{ app_name }} email and we'll get back to you.</p>
+</article>
+{% endblock %}

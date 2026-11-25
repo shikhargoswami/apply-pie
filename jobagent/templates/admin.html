@@ -268,7 +268,7 @@
       <td class="hide-sm">{{ u.roles }} &middot; {{ "%g"|format(u.years|float) }} yrs{% if not u.daily_email %} &middot; <span class="muted">email off</span>{% endif %}</td>
       <td class="num">{{ u.delivered }}</td><td class="num">{{ u.applied }}</td>
       <td>
-        <form method="post" action="/admin/users/{{ u.id }}/admin" onsubmit="return confirm('{{ 'Remove admin access for' if u.is_admin else 'Give admin access to' }} {{ u.email }}?')">
+        <form method="post" action="/admin/users/{{ u.id }}/admin" data-confirm="{{ 'Remove admin access for' if u.is_admin else 'Give admin access to' }} {{ u.email }}?">
           <input type="hidden" name="make_admin" value="{{ 'false' if u.is_admin else 'true' }}">
           {% if u.is_admin %}<span class="chip brand">Admin</span>{% if u.id != user.id %} <button class="btn ghost sm">Remove</button>{% endif %}
           {% else %}<button class="btn ghost sm">Make admin</button>{% endif %}

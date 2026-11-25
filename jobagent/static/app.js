@@ -85,6 +85,11 @@
     render();
   }
 
+  // Confirm destructive actions (data-confirm replaces inline onsubmit, which the security policy blocks).
+  document.querySelectorAll("form[data-confirm]").forEach((f) => f.addEventListener("submit", (e) => {
+    if (!window.confirm(f.dataset.confirm)) e.preventDefault();
+  }));
+
   // Usage analytics (admin dashboard): tiny same-site beacons, logged-in users only.
   document.querySelectorAll("[data-track]").forEach((el) => el.addEventListener("click", () => {
     const body = new URLSearchParams({ kind: el.dataset.track, meta: el.dataset.meta || "" });
