@@ -2,6 +2,8 @@
 
 Job hunting, easy as pie.
 
+📘 **Product overview** (what it is, how it works, system design, user journeys): [docs/product-overview.md](docs/product-overview.md)
+
 Every day (default **7 PM IST**) this agent checks the **official careers sites** of the companies on your list,
 keeps only **new** jobs that match your role and experience (nothing already sent is ever repeated), and **emails you an Excel sheet**:
 
