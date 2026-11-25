@@ -5,6 +5,7 @@ import logging
 import os
 import re
 import threading
+import time
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -19,7 +20,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import housekeeping, persist, store
+from . import analytics, housekeeping, persist, store
 from .auth import hash_password, session_secret, signup_open, verify_password
 from .config import APP_ENV, APP_NAME, APP_VERSION, REPORTS_DIR
 from .detect import count_matching, describe, verify_company
@@ -85,6 +86,7 @@ async def lifespan(_app):
         scheduler.add_job(persist.safe_sync, "interval", minutes=3, id="sync", coalesce=True)
     if os.environ.get("SELF_URL"):
         scheduler.add_job(keep_awake, "interval", hours=4, id="keepawake", coalesce=True)
+    scheduler.add_job(analytics.safe_flush, "interval", seconds=10, id="analytics", coalesce=True)
     # Daily tidy-up at 03:30 IST (reports, old history, database compaction), plus once at startup.
     scheduler.add_job(housekeeping.safe_cleanup, CronTrigger(hour=3, minute=30), id="housekeeping",
                       replace_existing=True, misfire_grace_time=3600, coalesce=True)
@@ -98,6 +100,7 @@ async def lifespan(_app):
     yield
     if scheduler.running:
         scheduler.shutdown(wait=False)
+    analytics.safe_flush()
     persist.safe_sync()
 
 
@@ -105,6 +108,29 @@ app = FastAPI(title=APP_NAME, lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 app.add_middleware(SessionMiddleware, secret_key=session_secret(), same_site="lax",
                    https_only=os.environ.get("HTTPS_ONLY", "0") == "1", max_age=30 * 24 * 3600)
+
+
+@app.middleware("http")
+async def track_requests(request: Request, call_next):
+    """Page views + response times for the admin dashboard. Never blocks or breaks a request."""
+    started = time.perf_counter()
+    response = await call_next(request)
+    path = request.url.path
+    ua = request.headers.get("user-agent", "")
+    if path.startswith("/static") or path in ("/healthz", "/e", "/favicon.ico") or analytics.is_bot(ua):
+        return response
+    try:
+        view = (request.method == "GET" and response.status_code == 200
+                and response.headers.get("content-type", "").startswith("text/html"))
+        analytics.record("view" if view else "req",
+                         user_id=(request.scope.get("session") or {}).get("uid"),
+                         visitor=analytics.visitor_id(analytics.client_ip(request), ua),
+                         path=analytics.normalize_path(path), ref=analytics.source(request) if view else None,
+                         device=analytics.device(ua), status=response.status_code,
+                         ms=int((time.perf_counter() - started) * 1000))
+    except Exception:
+        log.exception("tracking failed")
+    return response
 
 
 # ---------------------------------------------------------------- helpers
@@ -167,10 +193,12 @@ def login_page(request: Request):
 def login(request: Request, email: str = Form(...), password: str = Form(...)):
     user = store.get_user_by_email(email.strip().lower())
     if not user or not verify_password(password, user["password_hash"]):
+        analytics.event(request, "login_failed")
         flash(request, "Wrong email or password.", "error")
         return back("/login")
     request.session.clear()
     request.session["uid"] = user["id"]
+    analytics.event(request, "login", user["id"])
     return back("/jobs")
 
 
@@ -197,6 +225,7 @@ def signup(request: Request, name: str = Form(""), email: str = Form(...), passw
         flash(request, error, "error")
         return back("/signup")
     uid = store.create_user(email, hash_password(password), name.strip())
+    analytics.event(request, "signup", uid)
     request.session.clear()
     request.session["uid"] = uid
     flash(request, "Account created. Review your search settings below.")
@@ -237,6 +266,7 @@ def jobs_page(request: Request, user=Depends(current_user)):
 @app.post("/jobs/{job_id}/applied")
 def mark_applied(job_id: int, request: Request, applied: bool = Form(True), user=Depends(current_user)):
     store.set_applied(user["id"], job_id, applied)
+    analytics.event(request, "applied" if applied else "unapplied", user["id"])
     flash(request, "Moved to Applied." if applied else "Moved back to Jobs.")
     return back("/applied" if not applied else "/jobs")
 
@@ -247,6 +277,7 @@ def run_now(request: Request, email: bool = Form(True), user=Depends(current_use
         flash(request, "A search is already running. Try again in a few minutes.", "error")
     else:
         threading.Thread(target=run, kwargs={"user_ids": [user["id"]], "send_email": email}, daemon=True).start()
+        analytics.event(request, "search_now" if email else "preview", user["id"])
         flash(request, "Search started. It takes about 5-8 minutes; this page refreshes automatically.")
     return back("/jobs")
 
@@ -279,6 +310,7 @@ def applied_add(request: Request, company: str = Form(...), title: str = Form(..
                 user=Depends(current_user)):
     store.add_manual_application(user["id"], company.strip(), title.strip(), url.strip(), applied_on or None,
                                  status, notes.strip())
+    analytics.event(request, "application_added", user["id"])
     flash(request, f"Added {title} at {company}.")
     return back("/applied")
 
@@ -359,6 +391,7 @@ def companies_add(request: Request, name: str = Form(...), url: str = Form(""), 
         store.delete_company(existing["id"])  # replace a failed attempt
     cid = store.add_pending_company(name, url, user["id"], "international" if international else "india")
     threading.Thread(target=_verify_in_background, args=(cid, user["id"]), daemon=True).start()
+    analytics.event(request, "company_added", user["id"], meta=name[:80])
     flash(request, f"Checking {name}'s careers site. You'll be notified here and by email; it joins the "
                    "search only once jobs can be pulled.")
     return back("/companies")
@@ -441,6 +474,7 @@ def update_settings(
         "run_hour": max(0, min(23, run_hour)), "include_unknown_experience": include_unknown_experience,
         "daily_email": daily_email, "include_abroad": include_abroad,
     })
+    analytics.event(request, "settings_saved", user["id"])
     flash(request, "Settings saved.")
     return back("/settings")
 
@@ -492,6 +526,45 @@ def notifications_dismiss(request: Request, user=Depends(current_user)):
     ref = urlparse(request.headers.get("referer") or "")
     same_site = ref.netloc == request.url.netloc and ref.path.startswith("/")
     return back(ref.path if same_site else "/jobs")
+
+
+@app.post("/e", status_code=204)
+def client_event(request: Request, kind: str = Form(...), meta: str = Form("")):
+    """Small events from the browser (copied a referral message, opened a job). Logged-in, same-site only."""
+    uid = request.session.get("uid")
+    origin = urlparse(request.headers.get("origin") or request.headers.get("referer") or "").netloc
+    if uid and kind in analytics.CLIENT_EVENTS and origin == request.url.netloc:
+        analytics.event(request, kind, uid, meta=meta[:80] or None)
+    return None
+
+
+# ---------------------------------------------------------------- admin
+
+def admin_user(request: Request) -> dict:
+    user = current_user(request)
+    if not user["is_admin"]:
+        raise HTTPException(403, "Admins only")
+    return user
+
+
+@app.get("/admin")
+def admin_page(request: Request, days: int = 30, user=Depends(admin_user)):
+    days = days if days in (7, 30, 90) else 30
+    m = analytics.metrics(days)
+    return render(request, "admin.html", user, m=m, chart_data=analytics.chart_json(m))
+
+
+@app.post("/admin/users/{uid}/admin")
+def admin_toggle(uid: int, request: Request, make_admin: bool = Form(False), user=Depends(admin_user)):
+    target = store.get_user(uid)
+    if not target:
+        raise HTTPException(404)
+    if uid == user["id"] and not make_admin:
+        flash(request, "You can't remove your own admin access.", "error")
+    else:
+        store.set_admin(uid, make_admin)
+        flash(request, f"{target['email']} is {'now an admin' if make_admin else 'no longer an admin'}.")
+    return back("/admin#users")
 
 
 @app.get("/healthz")

@@ -6,6 +6,7 @@
   python -m jobagent check               # test every active company source, print match counts
   python -m jobagent testmail            # send a test email to check SMTP settings
   python -m jobagent cleanup             # delete old reports/history and compact the database
+  python -m jobagent admin me@x.com      # give an account admin access (--revoke to remove it)
   python -m jobagent serve               # website + daily scheduler
 """
 from __future__ import annotations
@@ -30,6 +31,9 @@ def main() -> None:
     t = sub.add_parser("testmail", help="send a test email to check SMTP settings")
     t.add_argument("--to", default=os.environ.get("EMAIL_TO") or os.environ.get("SMTP_USER"))
     sub.add_parser("cleanup", help="delete old reports and history, compact the database")
+    ad = sub.add_parser("admin", help="give (or --revoke) admin access for an account")
+    ad.add_argument("email")
+    ad.add_argument("--revoke", action="store_true")
     sv = sub.add_parser("serve")
     sv.add_argument("--host", default="0.0.0.0")
     sv.add_argument("--port", type=int, default=int(os.environ.get("PORT", 8000)))
@@ -56,6 +60,12 @@ def main() -> None:
                 raise SystemExit(f"No account {args.user}")
             ids = [u["id"]]
         print(run(user_ids=ids, send_email=not args.no_email, mark_seen=args.mark_seen or None, only=args.only))
+    elif args.cmd == "admin":
+        u = store.get_user_by_email(args.email.strip().lower())
+        if not u:
+            raise SystemExit(f"No account for {args.email}")
+        store.set_admin(u["id"], not args.revoke)
+        print(f"{u['email']}: admin {'removed' if args.revoke else 'granted'}")
     elif args.cmd == "cleanup":
         from .housekeeping import cleanup
 

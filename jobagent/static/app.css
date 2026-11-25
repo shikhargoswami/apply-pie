@@ -95,7 +95,7 @@ p { margin: 0 }
 .notif .bullet { width: 8px; height: 8px; border-radius: 50%; margin-top: 7px; flex: none; background: var(--info) }
 .notif.ok .bullet { background: var(--ok) } .notif.error .bullet { background: var(--bad) } .notif.warn .bullet { background: var(--warn) }
 
-main { max-width: 1160px; margin: 0 auto; padding: 28px 20px 48px; display: grid; gap: 20px }
+main { max-width: 1160px; margin: 0 auto; padding: 28px 20px 48px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px }
 .page-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 14px }
 .page-head p { margin-top: 4px }
 footer.foot { max-width: 1160px; margin: 0 auto; padding: 0 20px 32px; color: var(--muted); font-size: 12.5px; display: flex; justify-content: space-between; gap: 12px }
@@ -188,6 +188,70 @@ input[type="radio"], input[type="checkbox"] { width: auto; accent-color: var(--b
 .chip.running, .chip.checking, .chip.info { background: var(--info-soft); color: var(--info); border-color: transparent }
 .chip.brand { background: var(--brand-soft); color: var(--brand); border-color: transparent }
 .chip.abroad { background: var(--info-soft); color: var(--info); border-color: transparent }
+
+/* ---------------------------------------------------------------- admin dashboard
+   Chart colours were validated for contrast and colour-blind separation on these card
+   surfaces (light #ffffff, dark #1a1714): series 1 = orange, series 2 = blue. */
+:root { --viz-1: #ea580c; --viz-2: #2a78d6; --viz-grid: #ece7df; --viz-axis: #d6cfc4; --up: #15803d; --down: #b91c1c }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --viz-1: #d95926; --viz-2: #3987e5; --viz-grid: #2b2622; --viz-axis: #3a332d; --up: #4ade80; --down: #f87171 } }
+:root[data-theme="dark"] { --viz-1: #d95926; --viz-2: #3987e5; --viz-grid: #2b2622; --viz-axis: #3a332d; --up: #4ade80; --down: #f87171 }
+.section-title { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 18px }
+.grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 20px }
+.grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px }
+@media (max-width: 520px) { .grid-2, .grid-3 { grid-template-columns: 1fr } }
+.grid-2 > *, .grid-3 > * { min-width: 0 }
+.seg-link { padding: 6px 12px; border-radius: 8px; font-size: 13px; font-weight: 600; color: var(--muted) }
+.seg-link:hover { text-decoration: none; color: var(--ink) }
+.seg-link.on { background: var(--card); color: var(--ink); box-shadow: var(--shadow-sm) }
+.delta { font-weight: 600 }
+.delta.up { color: var(--up) } .delta.down { color: var(--down) } .delta.flat { color: var(--muted) }
+.viz { position: relative; width: 100%; min-height: 190px }
+.viz svg { display: block; overflow: visible }
+.viz-grid { stroke: var(--viz-grid); stroke-width: 1 }
+.viz-base { stroke: var(--viz-axis); stroke-width: 1 }
+.viz-tick { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums }
+.viz-bar { fill: var(--viz-1); transition: opacity .1s }
+.viz-bar.on { opacity: .75 }
+.viz-line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round }
+.viz-line.s1 { stroke: var(--viz-1) } .viz-line.s2 { stroke: var(--viz-2) }
+.viz-dot { stroke: var(--card); stroke-width: 2 }
+.viz-dot.s1 { fill: var(--viz-1) } .viz-dot.s2 { fill: var(--viz-2) }
+.viz-cross { stroke: var(--viz-axis); stroke-width: 1 }
+.viz-hit { fill: transparent; cursor: crosshair }
+.viz-tip { position: absolute; z-index: 60; pointer-events: none; background: var(--card); border: 1px solid var(--line);
+  border-radius: 10px; box-shadow: var(--shadow); padding: 8px 10px; font-size: 12.5px; min-width: 120px }
+.viz-tip-t { color: var(--muted); font-size: 12px; margin-bottom: 4px }
+.viz-tip-r { display: flex; align-items: center; gap: 8px }
+.viz-tip-r b { font-variant-numeric: tabular-nums }
+.viz-tip-r span:last-child { color: var(--ink-2) }
+.viz-key { width: 12px; height: 2px; border-radius: 2px; display: inline-block }
+.legend { display: flex; gap: 14px; font-size: 12.5px; color: var(--ink-2) }
+.legend span { display: inline-flex; align-items: center; gap: 6px }
+.lk { width: 14px; height: 2px; border-radius: 2px; display: inline-block }
+.lk.s1 { background: var(--viz-1) } .lk.s2 { background: var(--viz-2) }
+.table-view { margin-top: 10px; font-size: 13px }
+.table-view summary { cursor: pointer; color: var(--muted); font-weight: 600 }
+.rank { display: grid; gap: 9px }
+.rank-row { display: grid; grid-template-columns: minmax(90px, 40%) 1fr auto; align-items: center; gap: 10px; font-size: 13.5px }
+.rank-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2) }
+.rank-bar { height: 10px; display: block }
+.rank-bar i { display: block; height: 100%; min-width: 2px; background: var(--viz-1); border-radius: 0 4px 4px 0 }
+.rank-val { font-variant-numeric: tabular-nums; font-weight: 600; text-align: right; white-space: nowrap }
+.funnel .rank-row { grid-template-columns: minmax(150px, 44%) 1fr auto }
+.mini-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 12px }
+.mini-stats > div { background: var(--bg-soft); border-radius: 10px; padding: 10px 12px }
+.mini-stats .label { margin-bottom: 2px; font-weight: 500; color: var(--muted) }
+.mini-stats b { font-size: 19px; letter-spacing: -.02em }
+.meter { height: 6px; border-radius: 99px; background: var(--brand-soft); margin-top: 8px; overflow: hidden }
+.meter i { display: block; height: 100%; background: var(--viz-1); border-radius: 99px }
+.meter.warn { background: var(--warn-soft) } .meter.warn i { background: var(--warn) }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums }
+.signals ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px }
+.signal { display: flex; gap: 10px; align-items: flex-start }
+.signal > .i { margin-top: 3px; color: var(--ok) }
+.signal.warn > .i { color: var(--warn) } .signal.error > .i { color: var(--bad) } .signal.info > .i { color: var(--info) }
+.signal .chip { margin-top: 1px }
+@media (max-width: 760px) { .stat .s { white-space: normal } }
 
 /* segmented filter */
 .seg { display: inline-flex; padding: 3px; border-radius: 11px; background: var(--bg-soft); border: 1px solid var(--line); gap: 2px; flex-wrap: wrap }

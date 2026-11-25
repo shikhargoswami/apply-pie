@@ -1,0 +1,236 @@
+{% extends "base.html" %}
+{% block refresh %}{% endblock %}
+{% block content %}
+{% set k, pk, sy = m.kpis, m.previous, m.system %}
+{% macro num(v, suffix="") %}{% if v is none %}–{% else %}{{ "{:,}".format(v) if v is integer else v }}{{ suffix }}{% endif %}{% endmacro %}
+{% macro delta(cur, prev, rate=False) -%}
+  {%- if cur is none or prev is none -%}<span class="delta flat">no earlier data</span>
+  {%- elif rate -%}{% set d = (cur - prev)|round(1) %}
+    <span class="delta {{ 'up' if d > 0 else 'down' if d < 0 else 'flat' }}">{{ '▲' if d > 0 else '▼' if d < 0 else '–' }} {{ '%+.1f'|format(d) }} pts</span>
+  {%- elif prev == 0 -%}<span class="delta {{ 'up' if cur > 0 else 'flat' }}">{{ '▲ new' if cur > 0 else '– same' }}</span>
+  {%- else -%}{% set d = ((cur - prev) / prev * 100)|round(0)|int %}
+    <span class="delta {{ 'up' if d > 0 else 'down' if d < 0 else 'flat' }}">{{ '▲' if d > 0 else '▼' if d < 0 else '–' }} {{ '%+d'|format(d) }}%</span>
+  {%- endif %} <span class="muted">vs previous {{ m.days }} days</span>
+{%- endmacro %}
+{% macro tile(icon, label, value, cur, prev, rate=False, accent=False, hint="") %}
+  <div class="stat {{ 'accent' if accent }}" {% if hint %}title="{{ hint }}"{% endif %}>
+    <div class="k"><svg class="i"><use href="#i-{{ icon }}"/></svg>{{ label }}</div>
+    <div class="v">{{ value }}</div>
+    <div class="s">{{ delta(cur, prev, rate) }}</div>
+  </div>
+{% endmacro %}
+{% macro bars(items, empty="No data yet", labels={}) %}
+  {% set top = (items|map(attribute="value")|max) if items else 0 %}
+  {% if items %}<div class="rank">
+    {% for it in items %}
+    <div class="rank-row" title="{{ labels.get(it.name, it.name) }}: {{ it.value }}">
+      <span class="rank-name">{{ labels.get(it.name, it.name) }}</span>
+      <span class="rank-bar"><i style="width:{{ (100 * it.value / top) if top else 0 }}%"></i></span>
+      <span class="rank-val">{{ "{:,}".format(it.value) }}</span>
+    </div>
+    {% endfor %}
+  </div>{% else %}<p class="muted" style="margin:0">{{ empty }}</p>{% endif %}
+{% endmacro %}
+{% macro table_view(cols) %}
+  <details class="table-view"><summary>View as table</summary>
+    <div class="table-wrap" style="max-height:260px; margin-top:8px"><table>
+      <tr><th>Day</th>{% for key, name in cols %}<th>{{ name }}</th>{% endfor %}</tr>
+      {% for d in m.series.days|reverse %}{% set i = m.series.days|length - loop.index %}
+      <tr><td>{{ d }}</td>{% for key, name in cols %}<td>{{ m.series[key][i] }}</td>{% endfor %}</tr>
+      {% endfor %}
+    </table></div>
+  </details>
+{% endmacro %}
+{% set event_names = {"copy_referral": "Copied a referral message", "open_job": "Opened a job", "applied": "Marked a job applied",
+   "unapplied": "Undid 'applied'", "login": "Logged in", "login_failed": "Failed log-in", "signup": "Created an account",
+   "settings_saved": "Saved settings", "search_now": "Ran 'Search now & email'", "preview": "Ran a preview",
+   "company_added": "Added a company", "application_added": "Added an application by hand", "Direct / unknown": "Direct / unknown"} %}
+
+<div class="page-head">
+  <div><h1>Admin dashboard</h1>
+    <p class="muted">{{ app_name }} analytics &middot; {{ sy.env }} &middot; {{ sy.version }} &middot; visitors are counted without cookies (one per person per day)</p></div>
+  <nav class="seg" aria-label="Date range">
+    {% for d in (7, 30, 90) %}<a href="/admin?days={{ d }}" class="seg-link {{ 'on' if m.days == d }}">Last {{ d }} days</a>{% endfor %}
+  </nav>
+</div>
+
+{% if m.signals %}
+<section class="card signals">
+  <div class="card-head"><div><h2>What to watch</h2><p class="muted">Signals worked out from the numbers below.</p></div></div>
+  <ul>
+    {% for level, title, detail in m.signals %}
+    <li class="signal {{ level }}"><svg class="i"><use href="#i-{{ 'check' if level == 'ok' else 'alert' }}"/></svg>
+      <span class="chip {{ level }}">{{ {"ok": "Healthy", "warn": "Watch", "error": "Act now", "info": "Note"}[level] }}</span>
+      <div><b>{{ title }}</b><div class="muted">{{ detail }}</div></div></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+<h2 class="section-title"><svg class="i"><use href="#i-users"/></svg>Growth</h2>
+<section class="stats">
+  {{ tile("eye", "Visitors", num(k.visitors), k.visitors, pk.visitors, accent=True, hint="Unique per day, without cookies") }}
+  {{ tile("account", "Sign-ups", num(k.signups), k.signups, pk.signups) }}
+  {{ tile("funnel", "Visitor → sign-up", num(k.conversion, "%"), k.conversion, pk.conversion, rate=True) }}
+  {{ tile("zap", "Active users", num(k.active_users), k.active_users, pk.active_users, hint="Logged-in users who did anything") }}
+</section>
+
+<div class="grid-2">
+  <section class="card">
+    <div class="card-head"><div><h2>Visitors per day</h2><p class="muted">Hover a day for page views too.</p></div></div>
+    <div class="viz" data-chart="column" data-series="visitors" data-label="Visitors" data-extra="pageviews:Page views"></div>
+    {{ table_view([("visitors", "Visitors"), ("pageviews", "Page views")]) }}
+  </section>
+  <section class="card">
+    <div class="card-head"><div><h2>Total accounts</h2><p class="muted">{{ num(sy.users) }} now &middot; {{ num(k.signups) }} new in this period.</p></div></div>
+    <div class="viz" data-chart="line" data-series="users_total" data-names="Accounts" data-label="Total accounts"></div>
+    {{ table_view([("users_total", "Accounts"), ("signups", "New sign-ups")]) }}
+  </section>
+</div>
+
+<div class="grid-2">
+  <section class="card">
+    <div class="card-head"><div><h2>Sign-up funnel</h2><p class="muted">Last {{ m.days }} days. Later steps count people who signed up in this period.</p></div></div>
+    {% set first = m.funnel[0].value %}
+    <div class="rank funnel">
+      {% for st in m.funnel %}
+      <div class="rank-row">
+        <span class="rank-name">{{ st.name }}</span>
+        <span class="rank-bar"><i style="width:{{ (100 * st.value / first) if first else 0 }}%"></i></span>
+        <span class="rank-val">{{ "{:,}".format(st.value) }}{% if not loop.first %} <span class="muted">{{ num(((100 * st.value / m.funnel[loop.index0 - 1].value)|round(0)|int) if m.funnel[loop.index0 - 1].value else none, "%") }}</span>{% endif %}</span>
+      </div>
+      {% endfor %}
+    </div>
+    <p class="hint" style="margin-top:10px">The grey % is conversion from the step above. The biggest drop is where to improve first.</p>
+  </section>
+  <section class="card">
+    <div class="card-head"><div><h2>Engagement</h2><p class="muted">Logged-in activity, right now.</p></div></div>
+    <div class="mini-stats">
+      <div><span class="label">Daily active</span><b>{{ num(m.engagement.dau) }}</b></div>
+      <div><span class="label">Weekly active</span><b>{{ num(m.engagement.wau) }}</b></div>
+      <div><span class="label">Monthly active</span><b>{{ num(m.engagement.mau) }}</b></div>
+      <div title="Daily ÷ monthly active: how habit-forming it is"><span class="label">Stickiness (DAU/MAU)</span><b>{{ num(m.engagement.stickiness, "%") }}</b></div>
+      <div title="Of users who joined over a week ago, the share active in the last 7 days"><span class="label">7-day retention</span><b>{{ num(m.engagement.retention_7d, "%") }}</b></div>
+      <div><span class="label">Daily email on</span><b>{{ m.audience.daily_email_on }} / {{ m.audience.users }}</b></div>
+      <div title="New users in this period who saved their own settings (roles, experience, template)"><span class="label">New users who customised</span><b>{{ num(m.engagement.customised_pct, "%") }}</b></div>
+    </div>
+    <div class="viz" data-chart="column" data-series="active_users" data-label="Active users" style="margin-top:14px"></div>
+    {{ table_view([("active_users", "Active users")]) }}
+  </section>
+</div>
+
+<h2 class="section-title"><svg class="i"><use href="#i-search"/></svg>Acquisition</h2>
+<div class="grid-3">
+  <section class="card"><div class="card-head"><h2>Where visitors come from</h2></div>
+    {{ bars(m.sources, "No visits yet", event_names) }}
+    <p class="hint" style="margin-top:10px">Tag your links: applypie.in/?ref=linkedin</p></section>
+  <section class="card"><div class="card-head"><h2>Top pages</h2></div>{{ bars(m.pages, "No page views yet") }}</section>
+  <section class="card"><div class="card-head"><h2>Devices</h2></div>{{ bars(m.devices, "No visits yet") }}</section>
+</div>
+
+<h2 class="section-title"><svg class="i"><use href="#i-jobs"/></svg>Value delivered</h2>
+<section class="stats">
+  {{ tile("mail", "Daily emails sent", num(k.emails), k.emails, pk.emails) }}
+  {{ tile("jobs", "Jobs delivered", num(k.delivered), k.delivered, pk.delivered, accent=True) }}
+  {{ tile("applied", "Applications", num(k.applied), k.applied, pk.applied) }}
+  {{ tile("check", "Apply rate", num(k.apply_rate, "%"), k.apply_rate, pk.apply_rate, rate=True, hint="Applications ÷ jobs delivered") }}
+</section>
+
+<div class="grid-2">
+  <section class="card">
+    <div class="card-head"><div><h2>Jobs delivered vs applied</h2><p class="muted">Per day, all users.</p></div>
+      <div class="legend"><span><i class="lk s1"></i>Delivered</span><span><i class="lk s2"></i>Applied</span></div></div>
+    <div class="viz" data-chart="line" data-series="delivered,applied" data-names="Delivered,Applied" data-label="Jobs delivered and applied per day"></div>
+    {{ table_view([("delivered", "Delivered"), ("applied", "Applied"), ("referral_copies", "Referral copies")]) }}
+  </section>
+  <section class="card">
+    <div class="card-head"><div><h2>Delivery quality</h2><p class="muted">Last {{ m.days }} days.</p></div></div>
+    <div class="mini-stats">
+      <div><span class="label">Jobs per email</span><b>{{ num(m.delivery.jobs_per_email) }}</b></div>
+      <div title="Posted in the last 24 hours"><span class="label">Fresh (&lt; 24h)</span><b>{{ num(m.delivery.fresh_share, "%") }}</b></div>
+      <div><span class="label">Abroad + relocation</span><b>{{ num(m.delivery.abroad_share, "%") }}</b></div>
+      <div><span class="label">Emails not sent</span><b>{{ m.delivery.email_problems }}</b></div>
+    </div>
+    <h3 style="margin:18px 0 10px">Application pipeline (all time)</h3>
+    {{ bars(m.statuses, "No applications yet") }}
+  </section>
+</div>
+
+<div class="grid-3">
+  <section class="card"><div class="card-head"><h2>Feature use</h2></div>{{ bars(m.feature_use, "No activity yet", event_names) }}</section>
+  <section class="card"><div class="card-head"><h2>Companies with most jobs delivered</h2></div>{{ bars(m.top_companies, "No jobs delivered yet") }}</section>
+  <section class="card"><div class="card-head"><h2>Roles people search</h2></div>{{ bars(m.audience.roles, "No users yet") }}
+    <p class="hint" style="margin-top:10px">{{ m.audience.abroad_on }} of {{ m.audience.users }} include jobs abroad.</p></section>
+</div>
+
+<h2 class="section-title"><svg class="i"><use href="#i-server"/></svg>Scale &amp; health</h2>
+<section class="stats">
+  <div class="stat"><div class="k"><svg class="i"><use href="#i-clock"/></svg>Daily search time</div>
+    <div class="v">{{ ((sy.run_median_s / 60)|round(1) ~ " min") if sy.run_median_s is not none else "–" }}</div>
+    <div class="s">longest {{ ((sy.run_max_s / 60)|round(1) ~ " min") if sy.run_max_s is not none else "–" }}{% if sy.run_budget_pct is not none %}
+      &middot; {{ sy.run_budget_pct }}% of the hour{% endif %}</div>
+    {% if sy.run_budget_pct is not none %}<div class="meter {{ 'warn' if sy.run_budget_pct > 50 else '' }}"><i style="width:{{ [sy.run_budget_pct, 100]|min }}%"></i></div>{% endif %}</div>
+  <div class="stat"><div class="k"><svg class="i"><use href="#i-zap"/></svg>Response time</div>
+    <div class="v">{{ num(sy.p50_ms, " ms") }}</div><div class="s">median &middot; slowest 5%: {{ num(sy.p95_ms, " ms") }}</div></div>
+  <div class="stat"><div class="k"><svg class="i"><use href="#i-alert"/></svg>Server errors</div>
+    <div class="v">{{ num(sy.errors_5xx) }}</div><div class="s">of {{ num(sy.requests) }} requests</div></div>
+  <div class="stat"><div class="k"><svg class="i"><use href="#i-server"/></svg>Memory free</div>
+    <div class="v">{{ num(sy.mem_available_mb, " MB") }}</div><div class="s">of {{ num(sy.mem_total_mb, " MB") }} &middot; disk {{ num(sy.disk_used_pct, "%") }} used</div>
+    {% if sy.mem_total_mb %}{% set used = 100 - 100 * sy.mem_available_mb / sy.mem_total_mb %}<div class="meter {{ 'warn' if used > 80 else '' }}"><i style="width:{{ used }}%"></i></div>{% endif %}</div>
+</section>
+
+<div class="grid-2">
+  <section class="card">
+    <div class="card-head"><div><h2>Slowest and busiest pages</h2><p class="muted">Server response time, last {{ [m.days, 30]|min }} days.</p></div></div>
+    {% if sy.routes %}<div class="table-wrap"><table>
+      <tr><th>Page</th><th class="num">Requests</th><th class="num">Median</th><th class="num">Slowest 5%</th><th class="num">Errors</th></tr>
+      {% for r in sy.routes %}<tr><td><code>{{ r.path }}</code></td><td class="num">{{ "{:,}".format(r.count) }}</td>
+        <td class="num">{{ r.p50 }} ms</td><td class="num">{{ r.p95 }} ms</td><td class="num">{{ r.errors }}</td></tr>{% endfor %}
+    </table></div>{% else %}<p class="muted">No requests recorded yet.</p>{% endif %}
+  </section>
+  <section class="card">
+    <div class="card-head"><div><h2>Searches, sources and storage</h2></div></div>
+    <div class="mini-stats">
+      <div><span class="label">Searches</span><b>{{ sy.runs_total }}</b></div>
+      <div><span class="label">Fully OK</span><b>{{ sy.runs.get("ok", 0) }}</b></div>
+      <div><span class="label">Some sources failed</span><b>{{ sy.runs.get("partial", 0) }}</b></div>
+      <div><span class="label">Failed</span><b>{{ sy.runs.get("failed", 0) + sy.runs.get("interrupted", 0) }}</b></div>
+      <div><span class="label">Companies live</span><b>{{ m.companies.active }}</b></div>
+      <div><span class="label">International</span><b>{{ m.companies.international }}</b></div>
+      <div><span class="label">Paused</span><b>{{ m.companies.paused }}</b></div>
+      <div><span class="label">Added by users</span><b>{{ m.companies.user_added }}</b></div>
+      <div><span class="label">Database</span><b>{{ num(sy.db_kb, " KB") }}</b></div>
+      <div><span class="label">Analytics rows</span><b>{{ num(sy.events) }}</b></div>
+      <div><span class="label">Disk free</span><b>{{ num(sy.disk_free_gb, " GB") }}</b></div>
+      <div><span class="label">Up for</span><b>{{ sy.pid_uptime_h }} h</b></div>
+    </div>
+    {% if m.companies.failing %}<p style="margin:14px 0 0"><span class="chip error">Failing</span> <span class="muted">{{ m.companies.failing|join(", ") }}</span></p>{% endif %}
+  </section>
+</div>
+
+<section class="card" id="users">
+  <div class="card-head"><div><h2>Users ({{ m.users|length }})</h2><p class="muted">Newest first. Last seen = last page view or action.</p></div></div>
+  <div class="table-wrap"><table>
+    <tr><th>User</th><th class="hide-sm">Joined</th><th>Last seen</th><th class="hide-sm">Searching for</th><th class="num">Delivered</th><th class="num">Applied</th><th>Role</th></tr>
+    {% for u in m.users %}
+    <tr>
+      <td><b>{{ u.name or "—" }}</b><div class="muted">{{ u.email }}</div></td>
+      <td class="hide-sm">{{ (u.created_at or "")[:10] }}</td>
+      <td>{{ u.last_seen|ago if u.last_seen else "never" }}</td>
+      <td class="hide-sm">{{ u.roles }} &middot; {{ "%g"|format(u.years|float) }} yrs{% if not u.daily_email %} &middot; <span class="muted">email off</span>{% endif %}</td>
+      <td class="num">{{ u.delivered }}</td><td class="num">{{ u.applied }}</td>
+      <td>
+        <form method="post" action="/admin/users/{{ u.id }}/admin" onsubmit="return confirm('{{ 'Remove admin access for' if u.is_admin else 'Give admin access to' }} {{ u.email }}?')">
+          <input type="hidden" name="make_admin" value="{{ 'false' if u.is_admin else 'true' }}">
+          {% if u.is_admin %}<span class="chip brand">Admin</span>{% if u.id != user.id %} <button class="btn ghost sm">Remove</button>{% endif %}
+          {% else %}<button class="btn ghost sm">Make admin</button>{% endif %}
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </table></div>
+</section>
+
+<script type="application/json" id="chart-data">{{ chart_data|safe }}</script>
+<script src="/static/charts.js?v={{ app_version }}"></script>
+{% endblock %}

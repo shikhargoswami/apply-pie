@@ -85,6 +85,12 @@
     render();
   }
 
+  // Usage analytics (admin dashboard): tiny same-site beacons, logged-in users only.
+  document.querySelectorAll("[data-track]").forEach((el) => el.addEventListener("click", () => {
+    const body = new URLSearchParams({ kind: el.dataset.track, meta: el.dataset.meta || "" });
+    try { navigator.sendBeacon("/e", body) } catch (e) { /* analytics never blocks the click */ }
+  }));
+
   // Buttons that start long actions show a spinner state.
   document.querySelectorAll("form[data-busy]").forEach((f) => f.addEventListener("submit", () => {
     const b = f.querySelector("button");
