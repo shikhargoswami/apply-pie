@@ -1,14 +1,22 @@
 # Apply Pie
 
-Job hunting, easy as pie.
+**Fresh jobs. Before the crowd.** Live at [applypie.in](https://applypie.in).
 
-📘 **Product overview** (what it is, how it works, system design, user journeys): [docs/product-overview.md](docs/product-overview.md)
+📘 **Product overview** (vision, users, metrics, features, user journeys, system design, roadmap):
+[docs/product-overview.md](docs/product-overview.md)
 
-Every day (default **7 PM IST**) this agent checks the **official careers sites** of the companies on your list,
-keeps only **new** jobs that match your role and experience (nothing already sent is ever repeated), and **emails you an Excel sheet**:
+Apply Pie is a job-discovery service for **any role**: engineering, product, data, design, marketing, sales,
+operations and more. Every day it checks the **official careers sites** of 118 companies in India and abroad. It
+keeps only **new** jobs that match the user's roles and experience (nothing already sent is ever repeated) and
+sends them at their chosen time (default **7 PM IST**). They arrive as an email with an Excel sheet and as a
+shortlist on the website:
 
-| Priority | Job Role | Company | Job Link | Posted Date | Experience Required | Location | LinkedIn Referral Message |
-|---|---|---|---|---|---|---|---|
+| Priority | Job Role | Company | Job Link | Posted Date | Experience Required | Location | Relocation | LinkedIn Referral Message |
+|---|---|---|---|---|---|---|---|---|
+
+**User flow:** landing page → sign-up (email + password) → two-step onboarding (roles and experience, then delivery
+preferences) → the first search starts immediately → daily shortlist. Every step is measured with cookie-free
+analytics on the admin dashboard (`/admin`).
 
 - **Priority**: P1 = posted < 24h, P2 = 24–48h, P3 = older, P4 = date not shown. The sheet is sorted with the freshest jobs on top.
 - **Experience filter**: your experience must be within **±6 months** of what the job asks for.

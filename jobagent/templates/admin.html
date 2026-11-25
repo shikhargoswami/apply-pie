@@ -25,7 +25,7 @@
     {% for it in items %}
     <div class="rank-row" title="{{ labels.get(it.name, it.name) }}: {{ it.value }}">
       <span class="rank-name">{{ labels.get(it.name, it.name) }}</span>
-      <span class="rank-bar"><i style="width:{{ (100 * it.value / top) if top else 0 }}%"></i></span>
+      <span class="rank-bar">{% if it.value %}<i style="width:{{ 100 * it.value / top }}%"></i>{% endif %}</span>
       <span class="rank-val">{{ "{:,}".format(it.value) }}</span>
     </div>
     {% endfor %}
@@ -44,7 +44,15 @@
 {% set event_names = {"copy_referral": "Copied a referral message", "open_job": "Opened a job", "applied": "Marked a job applied",
    "unapplied": "Undid 'applied'", "login": "Logged in", "login_failed": "Failed log-in", "signup": "Created an account",
    "settings_saved": "Saved settings", "search_now": "Ran 'Search now & email'", "preview": "Ran a preview",
-   "company_added": "Added a company", "application_added": "Added an application by hand", "Direct / unknown": "Direct / unknown"} %}
+   "company_added": "Added a company", "application_added": "Added an application by hand", "Direct / unknown": "Direct / unknown",
+   "onboarding_roles": "Chose roles (onboarding)", "onboarding_done": "Finished onboarding", "first_search_started": "First search started",
+   "email": "Daily email"} %}
+{% set cta_names = {"hero": "Hero: Get started", "final": "Bottom: Start free", "sticky": "Phone: sticky button", "nav-signup": "Header: Get started",
+   "nav-login": "Header: Log in", "hero-login": "Hero: Log in link", "footer": "Footer: Create account", "nav-how": "Header: How it works",
+   "nav-why": "Header: Why Apply Pie", "nav-companies": "Header: Companies", "nav-faq": "Header: FAQ"} %}
+{% set faq_names = {"free": "Is it really free?", "roles": "Which jobs does it work for?", "apply": "Do you apply for me?",
+   "fresh": "Different from a job board?", "abroad": "Jobs abroad?", "company": "My company isn't listed", "stop": "Can I stop the emails?",
+   "data": "What about my data?"} %}
 
 <div class="page-head">
   <div><h1>Admin dashboard</h1>
@@ -96,7 +104,7 @@
       {% for st in m.funnel %}
       <div class="rank-row">
         <span class="rank-name">{{ st.name }}</span>
-        <span class="rank-bar"><i style="width:{{ (100 * st.value / first) if first else 0 }}%"></i></span>
+        <span class="rank-bar">{% if st.value and first %}<i style="width:{{ 100 * st.value / first }}%"></i>{% endif %}</span>
         <span class="rank-val">{{ "{:,}".format(st.value) }}{% if not loop.first %} <span class="muted">{{ num(((100 * st.value / m.funnel[loop.index0 - 1].value)|round(0)|int) if m.funnel[loop.index0 - 1].value else none, "%") }}</span>{% endif %}</span>
       </div>
       {% endfor %}
@@ -118,6 +126,45 @@
     {{ table_view([("active_users", "Active users")]) }}
   </section>
 </div>
+
+{% set lp, act = m.landing, m.activation %}
+<h2 class="section-title"><svg class="i"><use href="#i-sparkles"/></svg>Landing page &amp; sign-up</h2>
+<section class="stats">
+  <div class="stat accent"><div class="k"><svg class="i"><use href="#i-eye"/></svg>Landing visitors</div><div class="v">{{ num(lp.visitors) }}</div>
+    <div class="s">people who saw the home page</div></div>
+  <div class="stat" title="Share of landing visitors who clicked any call to action"><div class="k"><svg class="i"><use href="#i-zap"/></svg>Click-through</div>
+    <div class="v">{{ num(lp.ctr, "%") }}</div><div class="s">{{ num(lp.cta_visitors) }} clicked a button</div></div>
+  <div class="stat"><div class="k"><svg class="i"><use href="#i-search"/></svg>Typed a role</div><div class="v">{{ num(lp.role_typed) }}</div>
+    <div class="s">in the hero or final form</div></div>
+  <div class="stat" title="Created an account ÷ started filling in the sign-up form"><div class="k"><svg class="i"><use href="#i-account"/></svg>Sign-up form completion</div>
+    <div class="v">{{ num(act.form_completion, "%") }}</div><div class="s">{{ num(act.form_started) }} started the form</div></div>
+</section>
+<div class="grid-3">
+  <section class="card"><div class="card-head"><div><h2>How far people scroll</h2><p class="muted">Landing visitors reaching each depth.</p></div></div>
+    {{ bars(lp.scroll, "No scroll data yet") }}</section>
+  <section class="card"><div class="card-head"><div><h2>Sections seen</h2><p class="muted">In page order.</p></div></div>
+    {{ bars(lp.sections, "No section data yet") }}</section>
+  <section class="card"><div class="card-head"><div><h2>Buttons clicked</h2><p class="muted">By position on the page.</p></div></div>
+    {{ bars(lp.cta_positions, "No clicks yet", cta_names) }}</section>
+</div>
+<div class="grid-2">
+  <section class="card"><div class="card-head"><div><h2>What visitors are looking for</h2><p class="muted">Roles typed or picked on the landing page. Use it to choose which companies to add.</p></div></div>
+    {{ bars(m.demand, "No roles typed yet") }}</section>
+  <section class="card"><div class="card-head"><div><h2>Questions people open</h2><p class="muted">FAQ answers opened. Popular ones belong higher up the page.</p></div></div>
+    {{ bars(lp.faq, "No FAQ opens yet", faq_names) }}</section>
+</div>
+
+<h2 class="section-title"><svg class="i"><use href="#i-check"/></svg>Activation</h2>
+<section class="stats">
+  <div class="stat"><div class="k"><svg class="i"><use href="#i-settings"/></svg>Finished onboarding</div><div class="v">{{ num(act.onboarded_pct, "%") }}</div>
+    <div class="s">of new accounts</div></div>
+  <div class="stat accent"><div class="k"><svg class="i"><use href="#i-mail"/></svg>Got their first jobs</div><div class="v">{{ num(act.first_email_pct, "%") }}</div>
+    <div class="s">median {{ num(act.hours_to_first_email, " h") }} after sign-up</div></div>
+  <div class="stat" title="Copied a referral message, opened a job or marked one applied"><div class="k"><svg class="i"><use href="#i-zap"/></svg>Took action</div>
+    <div class="v">{{ num(act.acted_pct, "%") }}</div><div class="s">of new accounts</div></div>
+  <div class="stat" title="Visits from links in the daily email ÷ emails sent"><div class="k"><svg class="i"><use href="#i-external"/></svg>Email → site</div>
+    <div class="v">{{ num(act.email_ctr, "%") }}</div><div class="s">{{ num(act.email_visits) }} visits from emails</div></div>
+</section>
 
 <h2 class="section-title"><svg class="i"><use href="#i-search"/></svg>Acquisition</h2>
 <div class="grid-3">
@@ -160,6 +207,7 @@
   <section class="card"><div class="card-head"><h2>Feature use</h2></div>{{ bars(m.feature_use, "No activity yet", event_names) }}</section>
   <section class="card"><div class="card-head"><h2>Companies with most jobs delivered</h2></div>{{ bars(m.top_companies, "No jobs delivered yet") }}</section>
   <section class="card"><div class="card-head"><h2>Roles people search</h2></div>{{ bars(m.audience.roles, "No users yet") }}
+    <h3 style="margin:18px 0 10px">Experience levels</h3>{{ bars(m.audience.experience, "No users yet") }}
     <p class="hint" style="margin-top:10px">{{ m.audience.abroad_on }} of {{ m.audience.users }} include jobs abroad.</p></section>
 </div>
 

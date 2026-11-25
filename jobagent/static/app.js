@@ -75,7 +75,7 @@
     const field = (n) => document.querySelector(`[name="${n}"]`)?.value || "";
     const render = () => {
       const vals = {
-        referrer: "Priya", role: (field("roles").split(",")[0] || "Product Manager").trim(), company: "Acme",
+        referrer: "Priya", role: (field("roles").split(",")[0] || "Software Engineer").trim(), company: "Acme",
         link: "https://careers.acme.com/jobs/12345", job_id: "12345", years: String(parseFloat(field("years_experience")) || field("years_experience")),
         name: field("candidate_name"), current_title: field("current_title"), experience_summary: field("experience_summary"),
       };
@@ -89,6 +89,33 @@
   document.querySelectorAll("[data-track]").forEach((el) => el.addEventListener("click", () => {
     const body = new URLSearchParams({ kind: el.dataset.track, meta: el.dataset.meta || "" });
     try { navigator.sendBeacon("/e", body) } catch (e) { /* analytics never blocks the click */ }
+  }));
+
+  // Sign-up form: count people who start filling it in (for the drop-off funnel).
+  document.querySelectorAll("form[data-track-start]").forEach((f) => f.addEventListener("input", () => {
+    try { navigator.sendBeacon("/e", new URLSearchParams({ kind: f.dataset.trackStart })) } catch (e) { /* ignore */ }
+  }, { once: true }));
+
+  // Show / hide password.
+  document.querySelectorAll("[data-pw-toggle]").forEach((b) => b.addEventListener("click", () => {
+    const input = b.parentElement.querySelector("input");
+    const show = input.type === "password";
+    input.type = show ? "text" : "password";
+    b.textContent = show ? "Hide" : "Show";
+    b.setAttribute("aria-label", show ? "Hide password" : "Show password");
+  }));
+
+  // Onboarding: quick-pick roles and the experience stepper.
+  const rolesInput = document.getElementById("roles");
+  document.querySelectorAll("[data-add-role]").forEach((b) => b.addEventListener("click", () => {
+    const have = rolesInput.value.split(",").map((r) => r.trim()).filter(Boolean);
+    if (!have.some((r) => r.toLowerCase() === b.dataset.addRole.toLowerCase())) have.push(b.dataset.addRole);
+    rolesInput.value = have.join(", ");
+    b.classList.add("on");
+  }));
+  document.querySelectorAll("[data-step]").forEach((b) => b.addEventListener("click", () => {
+    const input = b.parentElement.querySelector("input");
+    input.value = Math.max(0, Math.min(40, (parseFloat(input.value) || 0) + parseFloat(b.dataset.step)));
   }));
 
   // Buttons that start long actions show a spinner state.

@@ -66,10 +66,11 @@ def offers_relocation(text: str | None) -> bool:
 # ---------------------------------------------------------------- titles
 
 def build_title_matcher(roles: list[str], exclude: list[str]):
-    """Return a predicate that is True when a job title matches one of the roles.
+    """Return a predicate that is True when a job title matches one of the roles (any field).
 
-    "Product Manager" also matches "Product Management"/"Sr. Product Manager - X";
-    "Business Analyst" matches "Senior Business Analyst", "Business Analyst II" etc.
+    Words must appear in order, with seniority and suffixes allowed around them:
+    "Software Engineer" matches "Senior Software Engineer II" and "Software Engineers";
+    "Product Manager" also matches "Product Management Lead"; "Data Analyst" matches "Data Analysts".
     """
     patterns = []
     for role in roles:
@@ -77,9 +78,9 @@ def build_title_matcher(roles: list[str], exclude: list[str]):
         if not words:
             continue
         if words[-1] == "manager":
-            words[-1] = r"manage(?:r|ment)"
-        elif words[-1] == "analyst":
-            words[-1] = r"analysts?"
+            words[-1] = r"manage(?:r|rs|ment)"
+        elif not words[-1].endswith("s"):
+            words[-1] += "s?"  # plural listings ("Analysts", "Engineers")
         patterns.append(r"\b" + r"[\s\-/,]+".join(words) + r"\b")
     role_re = re.compile("|".join(patterns), re.I) if patterns else None
     excl_re = re.compile(r"\b(" + "|".join(re.escape(x) for x in exclude) + r")\b", re.I) if exclude else None

@@ -9,7 +9,7 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
-from . import persist, store
+from . import analytics, persist, store
 from .config import REPORTS_DIR
 from .http import Http
 from .mailer import build_body, send_report, mail_configured
@@ -105,6 +105,8 @@ def deliver(user: dict, results: list[SourceResult], send_email: bool, mark_seen
                 send_report(to, subject, build_body(jobs, results, s["roles"], s["years_experience"]), path)
                 emailed, msg = True, f"Emailed to {to}"
 
+        if emailed and not analytics.user_did(user["id"], "first_email"):
+            analytics.record("first_email", user_id=user["id"], meta=str(len(jobs)))  # activation moment
         # Jobs count as "seen" only once emailed, so a failed email never loses them.
         if emailed or mark_seen:
             store.mark_sent(user["id"], jobs, emailed)
@@ -128,7 +130,9 @@ def run(user_ids: list[int] | None = None, send_email: bool = True, mark_seen: b
     if not _run_lock.acquire(blocking=wait):
         return {"status": "busy", "message": "A run is already in progress"}
     try:
-        users = [u for u in store.all_users() if user_ids is None or u["id"] in user_ids]
+        # Accounts without roles (still onboarding) have nothing to search for, so they're skipped.
+        users = [u for u in store.all_users() if (user_ids is None or u["id"] in user_ids)
+                 and store.user_settings(u)["roles"]]
         if not users:
             return {"status": "skipped", "message": "No users to run for (create an account first)"}
         all_settings = [store.user_settings(u) for u in users]

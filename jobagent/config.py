@@ -28,21 +28,29 @@ COMPANIES_FILE = Path(os.environ.get("JOBAGENT_COMPANIES", ROOT / "config" / "co
 
 APP_NAME = "Apply Pie"
 
+# Public address, used in emails, the sitemap and social previews.
+SITE_URL = os.environ.get("SITE_URL", "https://applypie.in").rstrip("/")
+
 # local = your machine, dev = hosted test site, prod = the real site. Non-prod is labelled in the UI and emails.
 APP_ENV = os.environ.get("APP_ENV", "local")
 # Written into the image by deploy.sh (git describe); "dev" when running from a checkout.
 APP_VERSION = os.environ.get("APP_VERSION") or (
     (ROOT / "VERSION").read_text().strip() if (ROOT / "VERSION").exists() else "dev")
 
+# {as_title} and {summary} are filled only when the user gave a title / one-line summary, so the
+# default reads naturally either way. {current_title} and {experience_summary} still work in custom templates.
 DEFAULT_MESSAGE = (
     "Hi {referrer}, I hope you're doing well. I came across the {role} opening at {company} "
-    "({link}) and would love to be considered. Quick overview: I have {years} years of experience "
-    "as a {current_title} - {experience_summary}. Would you be open to referring me? "
-    "Happy to share my resume. Thank you!"
+    "({link}) and would love to be considered. I have {years} years of experience{as_title}{summary}. "
+    "Would you be open to referring me? Happy to share my resume. Thank you!"
 )
 
+# Shown as quick picks in onboarding and on the landing page; any role can be typed.
+POPULAR_ROLES = ["Software Engineer", "Product Manager", "Data Analyst", "Data Scientist", "Business Analyst",
+                 "Product Designer", "DevOps Engineer", "Marketing Manager", "Program Manager", "Sales"]
+
 DEFAULTS = {
-    "roles": ["Product Manager", "Business Analyst"],
+    "roles": [],  # chosen in onboarding
     "years_experience": 3.0,
     "tolerance_months": 6,
     "include_unknown_experience": False,
@@ -50,13 +58,14 @@ DEFAULTS = {
     "exclude_title_keywords": ["intern", "internship", "trainee"],
     "email_to": "",
     "candidate_name": "",
-    "current_title": "Business Analyst",
-    "experience_summary": "worked on requirement gathering, SQL/Excel analysis and stakeholder management",
+    "current_title": "",
+    "experience_summary": "",
     "message_template": DEFAULT_MESSAGE,
     "run_hour": 19,
     "timezone": "Asia/Kolkata",
     "daily_email": True,
     "include_abroad": True,  # jobs outside India from international companies, only when relocation is offered
+    "onboarded": True,  # new accounts start False (store.create_user); older accounts count as onboarded
 }
 
 

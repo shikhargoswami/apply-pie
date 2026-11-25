@@ -1,12 +1,13 @@
 # Apply Pie: Product Overview
 
-> **Job hunting, easy as pie.** Every evening, Apply Pie reads the official careers sites of 118 companies. It keeps
-> only the new roles that fit your role and experience, and emails them to you as an Excel sheet. Each job comes with
-> a LinkedIn referral message ready to send.
+> **Fresh jobs. Before the crowd.** Apply Pie is a job-discovery service for **any role**: engineering, product,
+> data, design, marketing, sales, operations and more. Every day it reads the official careers pages of 118
+> companies in India and abroad. It keeps only new roles that fit the user's role and experience, and sends them at
+> 7 PM, freshest first, each with a referral message ready to send.
 
 | | |
 |---|---|
-| **Product** | Apply Pie (web app + daily email agent) |
+| **Product** | Apply Pie: web app + daily email agent. Free during beta. |
 | **Live** | Production: https://applypie.in · Test (dev): https://dev.applypie.in |
 | **Status** | Production and dev both run release `v2026.11.25.1434` (rename, redesign, applypie.in, 68 international companies, storage housekeeping). |
 | **Code** | https://github.com/shikhargoswami/apply-pie (private): `jobagent/` Python package, `config/companies.yaml`, `deploy/` |
@@ -19,7 +20,7 @@
 3. [Who it's for](#3-who-its-for)
 4. [What Apply Pie is](#4-what-apply-pie-is)
 5. [Goals, non-goals and success metrics](#5-goals-non-goals-and-success-metrics)
-6. [Features](#6-features) (incl. the [admin dashboard](#63-admin-dashboard-admin-admins-only))
+6. [Features](#6-features): [landing page](#61-landing-page), [onboarding](#62-sign-up-and-onboarding), [admin dashboard](#65-admin-dashboard-admin-admins-only)
 7. [How it works](#7-how-it-works)
 8. [User journeys](#8-user-journeys)
 9. [System design](#9-system-design)
@@ -35,149 +36,214 @@
 
 ## 1. Summary
 
-Job seekers for roles like **Product Manager** and **Business Analyst** waste hours checking dozens of careers
-pages. They miss fresh postings and see the same jobs again and again. Apply Pie does the checking for them:
+Job seekers waste hours checking dozens of careers pages. They see stale reposts on job boards, wade through roles
+far above or below their level, and see the same listings again and again. By the time they find a good role,
+hundreds of people have applied. Apply Pie does the checking for them:
 
-- **Where it looks:** the companies' **official careers sites**, not job boards or reposts. That's 50 top employers
-  hiring in India plus 68 international companies that hire from India.
-- **What it keeps:** jobs matching your **role** and your **experience within ±6 months**, posted in the last 30 days.
-  It **never sends the same job twice**.
-- **How it ranks them:** jobs posted in the **last 24 hours** go to the top (P1), then 24–48 hours (P2), then older ones.
-- **What you get:** an **email at 7 PM IST** with an Excel sheet. Each job has the company, link, posted date,
-  experience required and a **personalised LinkedIn referral message**.
-- **Jobs abroad:** included **only when the company offers relocation or visa sponsorship**.
-- **The website:** triage jobs, copy referral messages, track applications through to an offer, and add
-  companies. A new company is added only after the system proves it can read that company's jobs.
-
----
+- **Where it looks:** each company's **official careers page or hiring system**, not job boards or reposts. That's
+  118 companies today: 50 large employers hiring in India and 68 international companies that hire from India.
+- **What it keeps:** jobs whose title matches **any role the user chooses**, with an experience requirement within
+  **±6 months** of theirs, posted in the last 30 days. It **never sends the same job twice**.
+- **How it ranks them:** jobs posted in the **last 24 hours** go to the top.
+- **What the user gets:** a 7 PM email with an Excel sheet and a web shortlist. Each job comes with a
+  **personalised LinkedIn referral message**.
+- **Jobs abroad:** included only when the posting offers **relocation or visa sponsorship**.
+- **The product loop:** land → sign up in under a minute → choose roles → first batch of jobs within minutes →
+  daily shortlist → copy referral → apply → track.
+- **Built to scale:** cookie-free analytics on every step of that loop, an admin dashboard, and gated, tested,
+  reversible releases.
 
 ## 2. The problem
 
 | Pain | What happens today |
 |---|---|
-| **Too many places to check** | Each company has its own careers site (Workday, Greenhouse, custom pages…). Checking 50+ of them daily isn't realistic. |
-| **Freshness matters** | Early applicants and referrals win. A job seen on day 5 already has hundreds of applicants. |
-| **Noisy job boards** | Aggregators repost stale or duplicate listings, and filter poorly by experience. |
-| **Experience mismatch** | Searching "Product Manager" returns roles from intern to director, so candidates waste time on roles they can't get. |
-| **Referrals are tedious** | A personal LinkedIn referral note for every job is valuable but repetitive to write. |
-| **Relocation is unclear** | For jobs abroad, candidates can't tell which companies will actually move them. |
+| **Too many places to check** | Every company has its own careers site (Workday, Greenhouse, Lever, custom pages…). Nobody checks 100+ of them daily. |
+| **Freshness decides outcomes** | Early applicants and referrals win. A job seen on day 5 already has hundreds of applicants. |
+| **Noisy job boards** | Aggregators repost stale or duplicate listings, promote paid posts, and filter poorly by seniority. |
+| **Seniority mismatch** | Searching "Software Engineer" returns intern to principal. Candidates waste time on roles they can't get. |
+| **Referrals are tedious** | A personal referral note for every job works, but writing them is repetitive. |
+| **Relocation is opaque** | For jobs abroad, candidates can't tell which companies will actually move them. |
 | **Tracking is scattered** | Applications live in spreadsheets, notes and inboxes. |
-
----
 
 ## 3. Who it's for
 
-**Primary persona: "The switcher".** Has 2–6 years of experience as an analyst or associate PM in India. Wants a
-better PM/BA role at a top product company, in India or abroad. Is time-poor, with a full-time job. Relies on
-referrals, and checks email and LinkedIn daily.
+Apply Pie is **role-agnostic**: the user types the role, and matching works on any title. The sweet spot is
+experienced professionals (roughly 1–12 years) at, or wanting to join, product and technology-led companies.
 
-**Secondary personas:**
-- **The relocator:** open to Bangkok, Berlin, Amsterdam, Dubai or Singapore, but only with relocation or visa support.
-- **The helper:** a mentor or friend who sets up accounts for others. Several users share one company list, each
-  with their own roles and experience.
-- **The admin:** whoever runs the site. Their account is the first one created; they curate the company list and
-  watch for sources that stop working.
+| Persona | Situation | What they need from Apply Pie |
+|---|---|---|
+| **The switcher** (primary) | 2–8 years in a role (engineer, analyst, PM, designer, marketer…), employed, time-poor | A short daily list of real, fresh, level-appropriate roles, and quick referrals |
+| **The relocator** | Open to Singapore, Dubai, Berlin, Amsterdam, Bangkok, but only with support | Only jobs that offer relocation or a visa |
+| **The active searcher** | Between jobs or on notice period | Speed: be first to apply; track every application |
+| **The helper** | Mentor, placement cell, community lead | Point others to a free tool; see what's working |
+| **The admin** (internal) | Runs Apply Pie | Growth, activation, delivery and system health in one place |
 
----
+**Market:** India has one of the world's largest pools of tech and professional talent, and a large share of it
+looks abroad. Job discovery today is split between job boards (noisy), LinkedIn (crowded) and referrals (manual).
+Apply Pie sits upstream of all three: it is the earliest reliable signal that a relevant job exists.
 
 ## 4. What Apply Pie is
 
 Apply Pie has two parts that work together:
 
 1. **The agent** runs every hour and picks up each user at their chosen time (default 19:00 IST). It reads job
-   postings straight from the companies' hiring systems, filters and ranks them, and emails the result.
-2. **The website** is where users set preferences, review and act on jobs, track applications and manage companies.
+   postings straight from the companies' hiring systems, then filters, ranks and emails the results.
+2. **The website** is where people discover the product (landing page), sign up and onboard. Users then work their
+   shortlist, track applications and add companies. Admins watch the business.
 
-It's **not** a job board, an auto-apply bot, a scraper of LinkedIn or Naukri, or a CAPTCHA solver. It only reads
-public company job listings, the same ones the company's own careers page shows.
+It is **not** a job board, an auto-apply bot, a scraper of LinkedIn or Naukri, or a CAPTCHA solver. It only reads
+public job listings that the company itself publishes.
 
----
+### 4.1 Positioning
+**For** experienced professionals looking for their next role, **Apply Pie is** a daily job-discovery service that
+reads companies' own careers pages, **so they** see relevant roles first, before job boards and before the crowd.
+**Unlike** job boards, it shows only new, level-appropriate, official roles, never repeats one, and makes the
+referral step one tap.
+
+### 4.2 Vision
+Be the first place a professional hears about the right job: across every role, every major employer and every
+country that hires from India. Then help them land it.
+
+### 4.3 Business model (to validate after product–market fit)
+Free during beta. Options to test later, in order of fit with the product:
+1. **Pro for candidates:** more companies, more frequent checks (e.g. hourly alerts), resume-tailored referral
+   notes, application insights.
+2. **Employer side:** companies pay to be featured *to matching, consenting candidates*, without breaking the
+   "official sources only" promise.
+3. **Partnerships:** colleges, bootcamps and communities get cohort dashboards.
+
+Pricing is a later decision; the analytics in [§5](#5-goals-non-goals-and-success-metrics) are designed to show
+which segment values the product most.
 
 ## 5. Goals, non-goals and success metrics
 
 **Goals:**
-- Deliver **every relevant new job** from the tracked companies **within a day of posting**.
-- Keep the email **high-signal**: right role, right experience, never a repeat.
-- Turn a job into an action in **under a minute**: open, copy the referral note, mark applied.
-- Let users **extend coverage themselves** by adding companies safely.
+- Deliver **every relevant new job** from tracked companies **within a day of posting**, for any role.
+- Keep the shortlist **high-signal**: right role, right level, never a repeat.
+- Get a new visitor to their **first shortlist within minutes** of landing.
+- Turn a job into an action in **under a minute**: open, copy referral, mark applied.
+- Grow coverage by letting users **add companies safely**.
 
-**Non-goals for now:**
-- Auto-applying, or logging in to any third-party site.
-- Coverage of every company in the world. The list is curated and can be extended.
-- A mobile app. The site works on phones.
+**Non-goals for now:** auto-applying; logging in to third-party sites; covering every company in the world; a native
+mobile app (the site is mobile-first).
 
-**Success metrics** (now visible on the [admin dashboard](#63-admin-dashboard-admin-admins-only)):
+### 5.1 North Star and metric tree
+**North Star: weekly job actions per active user.** A job action is copying a referral message, opening a job
+or marking it applied. It captures the product's value: people *act* on what we send.
 
-| Metric | Why it matters | Target |
-|---|---|---|
-| Daily email delivered on time | Core promise | ≥ 99% of days |
-| Source health (companies read without error) | Coverage | ≥ 95% of active companies |
-| Share of emailed jobs that are P1 (< 24h) | Freshness | Rising over time |
-| Jobs marked Applied ÷ jobs emailed | Relevance | ≥ 20% |
-| Referral messages copied per active user per week | Action-driving | ≥ 3 |
-| Time from "add company" to verified | Self-serve coverage | < 2 minutes |
-| Duplicate jobs re-sent | Trust | 0 |
+```mermaid
+flowchart TD
+    NS["North Star<br/>weekly job actions per active user"]
+    NS --> A["Acquisition<br/>visitors, sources, landing click-through"]
+    NS --> B["Activation<br/>sign-up → onboarding → first shortlist,<br/>time to first email"]
+    NS --> C["Value delivered<br/>jobs per user, freshness, relevance (apply rate)"]
+    NS --> D["Retention<br/>DAU/WAU/MAU, 7-day retention, email → site visits"]
+    NS --> E["Health<br/>search time vs budget, errors, source health"]
+```
 
----
+### 5.2 Funnel (AARRR) and how each step is measured
+
+| Stage | Metric | Event / source | Target (beta) |
+|---|---|---|---|
+| Acquisition | Visitors per day, by source | `view` with `ref` (`?ref=linkedin`) | growing week on week |
+| Interest | Landing click-through | `landing_cta` ÷ landing visitors | ≥ 15% |
+| Intent | Sign-up form completion | `signup` ÷ `signup_started` | ≥ 60% |
+| Activation 1 | Finished onboarding | `onboarding_done` ÷ sign-ups | ≥ 80% |
+| Activation 2 | Got first shortlist | `first_email` ÷ sign-ups; median time to it | ≥ 70%; < 1 hour |
+| Value | Took a job action | `copy_referral` / `open_job` / `applied` ÷ sign-ups | ≥ 50% in week 1 |
+| Retention | 7-day retention; stickiness | activity events; DAU ÷ MAU | ≥ 40%; ≥ 20% |
+| Referral (future) | Invites sent / accepted | to be added | – |
+
+All of these are on the [admin dashboard](#65-admin-dashboard-admin-admins-only).
 
 ## 6. Features
 
-### 6.1 Daily job email
-- An Excel sheet with two tabs: **New Jobs** and **Source Status** (which companies couldn't be read today).
-- New Jobs columns: Priority, Job Role, Company, Job Link, Posted Date, Experience Required, Location, Relocation,
-  LinkedIn Referral Message. Rows are sorted freshest first; P1 and P2 rows are highlighted.
-- The email body shows the top 15 jobs and lists any failed sources.
-- The subject looks like `[Apply Pie] 5 new Product Manager/Business Analyst roles – 25 Nov 2026 (2 fresh)`.
+### 6.1 Landing page
+The first impression for anyone arriving from LinkedIn, WhatsApp, Google or a friend. It's built on Apple's
+product-page principles: one idea per screen, very large type, quiet colour, and the product shown rather than
+described.
 
-### 6.2 Website tabs
+| Section | Purpose |
+|---|---|
+| **Hero** | "Fresh jobs. Before the crowd." The live company count, a **role input** ("What role are you looking for?") with quick-pick roles, and a product shot of the shortlist and the 7 PM notification |
+| **How it works** | Three steps: tell us → we check daily → you get the fresh ones |
+| **Why timing matters** (dark) | The core insight: early applicants get noticed |
+| **Why Apply Pie** (bento) | Official sources, experience match, no repeats, one-tap referral, add any company, abroad with relocation, application tracking |
+| **Companies** | Live scrolling list of every company checked |
+| **Job boards vs Apply Pie** | A side-by-side comparison on six dimensions |
+| **Numbers** | Only real figures: companies checked, 7 PM, ±6 months, and jobs delivered (shown only once over 100) |
+| **FAQ** | The eight questions that block sign-ups (cost, roles, auto-apply, data, abroad, emails…) |
+| **Final call to action** | The role input again |
+| **Mobile** | A sticky "Get started" button appears once the hero's button scrolls away |
+
+Also: search-engine and social-preview tags (`og:image` is `static/og.png`), `robots.txt`, `sitemap.xml`, and
+`noindex` on non-production sites.
+
+### 6.2 Sign-up and onboarding
+```mermaid
+flowchart LR
+    L["Landing: types 'Data Scientist'"] -->|/signup?role=Data Scientist| S["Sign-up<br/>email + password (+ optional name)<br/>'Let's find you Data Scientist jobs'"]
+    S --> W1["Step 2 of 3: roles + experience<br/>quick-pick roles, ± stepper"]
+    W1 --> W2["Step 3 of 3: email time, abroad switch,<br/>optional referral profile"]
+    W2 --> J["Jobs: 'Your first batch is baking'<br/>+ getting-started checklist"]
+    W2 -.->|starts immediately| R["First search + email<br/>(no waiting for 7 PM)"]
+```
+- No "confirm password" field; there's a show-password toggle instead. The role typed on the landing page is
+  carried through, so it's never typed twice.
+- Accounts can't reach Jobs until onboarding is done. The app tabs are hidden during onboarding.
+- **The first search starts the moment onboarding finishes**, so the first value arrives in minutes, not at 7 PM.
+- A **getting-started checklist** on Jobs (choose roles → first batch → copy a referral → mark applied) stays
+  until every step is done.
+
+### 6.3 Daily job email
+- An Excel sheet with two tabs: **New Jobs** and **Source Status** (companies that couldn't be read today).
+- New Jobs columns: Priority, Job Role, Company, Job Link, Posted Date, Experience Required, Location, Relocation,
+  LinkedIn Referral Message. Sorted freshest first; P1 and P2 rows highlighted.
+- The email body shows the top 15 jobs and an **"Open your shortlist"** button, plus a footer link to change
+  roles or switch the email off. Both links carry `?ref=email`, so email-driven visits are measured.
+- Subject: `[Apply Pie] 5 new Software Engineer roles – 25 Nov 2026 (2 fresh)`.
+
+### 6.4 Website tabs
 
 | Tab | What users can do |
 |---|---|
-| **Landing page** (logged out) | Learn what it does, create an account, log in |
-| **Jobs** | See stats (to apply, fresh, applied, last search). Search and filter by freshness or "Abroad". **Copy the referral message**, open the job, mark it applied. Run a search now (with or without email). |
-| **Applied** | See counts by status, filter and search, edit date, status and notes per application, and add applications found elsewhere. Statuses: Applied, Referral requested, Interviewing, Offer, Rejected, Withdrawn. |
-| **Companies** | See all 118 companies with a health dot and an International badge, plus search and filters. **Add a company** (optionally "based abroad"); it's verified before going live. Pause, resume or remove. |
-| **Settings** | Roles, years of experience, tolerance, max job age; whether to include jobs without a stated experience; whether to include abroad jobs with relocation. Daily email on/off, time and recipient. Name, title and experience overview, a referral template with **live preview**, and search history with Excel downloads. |
-| **Account** | Name, login email, password change, and a "Send test email" button |
-| **Header** | Notifications bell, light/dark toggle, account menu. On phones a bottom tab bar replaces the header tabs. |
+| **Jobs** | Stats (to apply, fresh, applied, last search); search and filter by freshness or "Abroad"; **copy the referral message**, open the job, mark applied; run a search now or a preview |
+| **Applied** | Counts by status, filters, edit date, status and notes per application, add applications found elsewhere. Statuses: Applied, Referral requested, Interviewing, Offer, Rejected, Withdrawn. |
+| **Companies** | All companies with health dots and an International badge; search and filters; **add a company** (optionally "based abroad"), verified before going live; pause, resume or remove |
+| **Settings** | Roles (any), years of experience, tolerance, max job age, unknown-experience and abroad switches; daily email on/off, time and recipient; referral profile and template with live preview; search history |
+| **Account** | Name, login email, password, "Send test email" |
+| **Admin** (admins) | The analytics dashboard (§6.5) |
 
-### 6.3 Admin dashboard (`/admin`, admins only)
-A single page for the person running the site. It has a 7 / 30 / 90-day range, and every figure is compared with
-the previous period.
+### 6.5 Admin dashboard (`/admin`, admins only)
+One page for running the business, with a 7 / 30 / 90-day range. Every headline number is compared with the
+previous period.
 
 | Section | What it answers |
 |---|---|
-| **What to watch** | Plain-language flags: searches near their 1-hour limit, low memory, a full disk, slow pages, server errors, failing sources, unsent emails, low sign-up rate, poor retention |
+| **What to watch** | Plain-language flags: weak landing click-through, sign-up form abandonment, onboarding drop-off, slow time to first email, searches near their 1-hour limit, low memory, full disk, slow pages, errors, failing sources, unsent emails, low sign-up rate, poor retention |
 | **Growth** | Visitors, sign-ups, visitor → sign-up conversion, active users; visitors per day; total accounts |
-| **Sign-up funnel** | Visited → opened sign-up → created account → received a job email → marked a job applied, with step-to-step conversion |
-| **Engagement** | Daily, weekly and monthly active users; stickiness (DAU/MAU); 7-day retention; share of new users who customised settings |
-| **Acquisition** | Traffic sources (referring sites and `?ref=` / `?utm_source=` tags), top pages, devices |
-| **Value delivered** | Emails sent, jobs delivered, applications, apply rate; delivered vs applied per day; fresh and abroad share; application pipeline; feature use (e.g. referral copies); top companies; searched roles |
-| **Scale & health** | Daily search time against its 1-hour budget, response times (median and slowest 5%) per page, server errors, memory, disk, database size, search outcomes, company sources failing |
-| **Users** | Every account with join date, last seen, what they search, jobs delivered and applied; make or remove admins |
+| **Sign-up funnel** | Visited → opened sign-up → started the form → created account → finished onboarding → first job email → marked applied, with step-to-step conversion |
+| **Engagement** | DAU / WAU / MAU, stickiness, 7-day retention, share of new users who customised their profile |
+| **Landing page & sign-up** | Landing visitors, click-through, roles typed, form completion; scroll depth; sections seen; buttons clicked by position; **roles visitors want** (demand signal for which companies to add); FAQ questions opened |
+| **Activation** | Finished onboarding %, got first jobs % and median hours to them, took an action %, email → site click rate |
+| **Acquisition** | Traffic sources (referrers and `?ref=` / `?utm_source=`), top pages, devices |
+| **Value delivered** | Emails, jobs delivered, applications, apply rate; delivered vs applied per day; freshness and abroad share; application pipeline; feature use; top companies; roles searched; experience levels |
+| **Scale & health** | Search time vs its 1-hour budget, response times per page, errors, memory, disk, database, search outcomes, failing sources |
+| **Users** | Every account: joined, last seen, roles, jobs delivered and applied; make or remove admins |
 
-**How it's measured, and privacy:**
-- Page views, response times and product events (sign-up, log-in, applied, referral copied, job opened…) go to
-  an `events` table.
-- Visitors are counted **without cookies**: a daily-rotating hash of IP, browser and a server secret. Raw IPs are
-  never stored, the same person counts once per day, and bots and monitors are ignored.
-- Writes are buffered and flushed every 10 seconds.
-- Per-request timing rows are kept 30 days; other events 365 days.
+The first account is the admin; more can be added from the Users table or with `python -m jobagent admin <email>`.
 
-The first account is the admin. More admins can be made from the Users table, or with
-`python -m jobagent admin someone@example.com`.
+### 6.6 Referral messages
+Placeholders: `{referrer} {role} {company} {link} {job_id} {years} {name} {current_title} {experience_summary}`.
+The default template also uses `{as_title}` and `{summary}`, which fill in only when the user gave a title or a
+one-line summary, so the message reads naturally either way:
+*"…I have 3 years of experience as a Software Engineer at Infosys, where I built payment APIs used by 2M people."*
 
-### 6.4 Referral messages
-The template supports these placeholders: `{referrer} {role} {company} {link} {job_id} {years} {name}
-{current_title} {experience_summary}`. Each job gets its own filled-in message, in the Excel sheet and through
-the **Referral msg** button.
-
-### 6.5 Accounts and sharing
+### 6.7 Accounts and sharing
 - Anyone can sign up. The **first account is the admin**.
-- Each user has their **own** settings, emailed-job history, applications and reports.
-- The **company list is shared**. Only the admin, or the person who added a company, can change it.
-
----
+- Each user has their **own** roles, settings, emailed-job history, applications and reports.
+- The **company list is shared**, so every company someone adds benefits everyone. Only the admin, or the person
+  who added a company, can change it.
 
 ## 7. How it works
 
@@ -201,7 +267,7 @@ flowchart LR
 
 | Rule | How it's decided |
 |---|---|
-| **Role match** | Job title contains one of your roles. "Product Manager" also matches "Senior Product Manager" and "Product Management Lead"; "Business Analyst" also matches "Business Analysts". Titles with intern, internship or trainee are excluded. |
+| **Role match** | Works for **any role**: the job title must contain the role's words in order, with seniority and suffixes allowed. "Software Engineer" matches "Senior Software Engineer II" and "Software Engineers"; "Data Scientist" matches "Lead Data Scientist" but not "Data Science Manager"; "…Manager" also matches "…Management". Intern, internship and trainee titles are excluded. |
 | **Experience (±6 months)** | Read from the job description. For a range like "2–4 years" you must be within 1.5–4.5. For an open-ended "3+ years" or "minimum 3 years" you must be within 2.5–3.5, a strict reading that avoids senior roles. Jobs with no stated experience are skipped unless you opt in. |
 | **Location** | India companies: India jobs only. International companies: India jobs, plus jobs abroad **only if the posting offers relocation**. |
 | **Relocation** | Counts: "relocation support/package/assistance", "we can help you relocate", "visa sponsorship". Doesn't count: "must be willing to relocate" (at your own cost), "no relocation", "unable to sponsor", "must already have the right to work". |
@@ -240,38 +306,28 @@ The user is notified on the site and by email with sample job titles and how man
 
 ## 8. User journeys
 
-### 8.1 First-time user: sign up to first email
+### 8.1 First-time visitor: landing to first shortlist
 
 ```mermaid
 journey
-    title First day with Apply Pie
+    title A new visitor's first ten minutes
     section Discover
-      Opens applypie.in, reads the landing page: 4: User
-      Clicks "Create a free account": 5: User
-    section Set up
-      Signs up (name, email, password): 4: User
-      Lands on Settings, sets roles and years: 4: User
-      Adds name, title, one-line experience: 3: User
-      Checks the referral preview, saves: 5: User
-    section First results
-      Clicks "Preview" or waits for 7 PM: 3: User
-      Receives the email with the Excel sheet: 5: User
-      Opens Jobs tab, copies referral message: 5: User
+      Clicks a shared link (?ref=linkedin): 4: Visitor
+      Reads the hero, sees the product shot: 5: Visitor
+      Types "Data Scientist", clicks Get started: 5: Visitor
+    section Sign up
+      Email + password, role already filled in: 5: Visitor
+    section Onboard
+      Adds a second role with a quick-pick chip: 5: User
+      Sets years of experience: 4: User
+      Picks email time, keeps "abroad" on: 4: User
+    section First value
+      Sees "Your first batch is baking": 4: User
+      Gets the first email minutes later: 5: User
+      Copies a referral, marks a job applied: 5: User
 ```
 
-```mermaid
-flowchart TD
-    L[Landing page] --> S[Create account]
-    S -->|first account ever| ADM[Becomes admin]
-    S --> ST[Settings: roles, years, profile, referral template]
-    ADM --> ST
-    ST --> SV[Save]
-    SV --> J[Jobs tab: empty state<br/>'Your pie is still baking']
-    J -->|Preview| P[Search runs ~5-15 min<br/>banner + auto-refresh]
-    P --> R[Excel in Search history<br/>nothing is marked as sent]
-    J -->|Search now & email / 7 PM| E[Email arrives]
-    E --> JT[Jobs tab fills up]
-```
+Every step above is measured (see [§9.7](#97-analytics-events)), so drop-offs show up on the funnel.
 
 ### 8.2 The daily loop: email to application
 
@@ -338,6 +394,23 @@ flowchart LR
     JB -.-> NB[Notifications]
     JB -.-> XL[Excel download]
 ```
+
+### 8.6 Behavioural design across the flow
+
+| Principle | Where it's applied |
+|---|---|
+| **Clear value in five seconds** | One-line hero promise plus a product shot, above the fold |
+| **Foot in the door** | The first ask is tiny ("What role are you looking for?") and the answer is carried into sign-up and onboarding |
+| **Reduce friction** | Two required sign-up fields; no confirm-password; show-password toggle; quick-pick roles; a ± stepper for experience |
+| **Show progress** | Step bars across sign-up and onboarding (1 → 2 → 3); getting-started checklist with a progress bar |
+| **Immediate reward** | The first search starts the moment onboarding finishes; "Your first batch is baking" sets expectations |
+| **Focus** | App tabs are hidden during onboarding; one primary button per screen |
+| **Defaults that help** | 7 PM delivery, abroad-with-relocation on, a referral template that reads well with no profile |
+| **Trust** | Official sources only; real numbers only (no invented stats or testimonials); privacy and "stop any time" in the FAQ and email |
+| **Reduce anxiety** | FAQ answers the blocking questions (cost, auto-apply, data, emails) right before the final call to action |
+| **Contrast** | The "Job boards vs Apply Pie" comparison makes the difference concrete |
+| **Habit** | A daily email at the same time each day, freshest first, with one-tap actions |
+| **Mobile first** | Sticky call to action on phones; bottom tab bar in the app; no horizontal scroll anywhere |
 
 ---
 
@@ -521,7 +594,7 @@ The server has a small disk and runs unattended, so nothing is allowed to grow w
 | **Excel reports** | Deleted **right after they're emailed**, since the inbox keeps the copy. Previews, and reports whose email failed, are kept **7 days** for download. |
 | **Search history** | Trimmed to **90 days** |
 | **Notifications** | Read ones removed after **30 days**, any after **90 days** |
-| **Analytics events** | Per-request timing rows 30 days; page views and product events 365 days |
+| **Analytics events** | Per-request timing rows 30 days; page views, landing and product events 365 days |
 | **Database** | Compacted (`VACUUM`) after each clean-up |
 | **Emailed-job history** | **Never trimmed**: it's what guarantees a job is never sent twice |
 | **Database backups** | Taken before every production deploy; gzip-compressed, **newest 10** kept |
@@ -530,6 +603,31 @@ The server has a small disk and runs unattended, so nothing is allowed to grow w
 | **Docker images and build cache** | Old images, and build cache older than 7 days, removed on every deploy |
 
 The clean-up runs **daily at 03:30 IST** and on every start. Run it by hand with `python -m jobagent cleanup`.
+
+### 9.7 Analytics events
+
+All analytics go to one `events` table (see [§9.4](#94-data-model)). Visitors are counted **without cookies**, as a
+daily-rotating hash of IP + browser + server secret; raw IPs are never stored and bots are ignored. Browser events
+are sent with `navigator.sendBeacon`, are same-site only, and are rate-limited for anonymous visitors (150 per
+visitor per day). Writes are buffered and flushed every 10 seconds.
+
+| Event | When | Who | Meta |
+|---|---|---|---|
+| `view` | Any HTML page view (with timing) | anyone | `ref` = source (referrer or `?ref=` / `?utm_source=`) |
+| `req` | Other requests (forms, downloads), for latency and errors | anyone | – |
+| `landing_cta` | A call-to-action click on the landing page | visitor | position: `hero`, `final`, `sticky`, `nav-signup`, `footer`… |
+| `role_entered` / `role_chip` | Role typed in a landing form / quick-pick clicked | visitor | the role |
+| `scroll_depth` | Landing scrolled to 25 / 50 / 75 / 100% | visitor | depth |
+| `section_view` | A landing section came into view | visitor | section id |
+| `faq_open` | A FAQ answer opened | visitor | question id |
+| `signup_started` | First keystroke in the sign-up form | visitor | – |
+| `signup` | Account created | user | role carried from the landing page |
+| `onboarding_roles` / `onboarding_done` | Onboarding steps completed | user | roles |
+| `first_search_started` / `first_email` | First search kicked off / first shortlist emailed | user | jobs in it |
+| `login` / `login_failed` | Log-in outcome | user / visitor | – |
+| `copy_referral` / `open_job` | Copied a referral message / opened a job | user | company |
+| `applied` / `unapplied` / `application_added` | Application tracking | user | – |
+| `settings_saved`, `search_now`, `preview`, `company_added` | Feature use | user | company name for `company_added` |
 
 ---
 
@@ -602,6 +700,11 @@ Domain `applypie.in` (GoDaddy DNS; `www` and the old `sslip.io` addresses redire
 | **Fetch once, filter per user** | Cheap on a tiny server; polite to sites | All users share one search time per hour |
 | **Server-rendered pages, little JavaScript** | Fast, simple, works without JS | Less "app-like" interactivity |
 | **Free hosting (Oracle Always Free)** | ₹0 running cost | 1 GB RAM limits heavy browser scraping |
+| **Any role, user-typed** | One product for every job seeker; demand data (roles typed) tells us which companies to add | Matching is title-based, so unusual titles need the user to add variants |
+| **Onboarding before the app** | Every account has roles, so every search and email is relevant | One extra step before the first screen |
+| **First search on sign-up** | First value in minutes; activation is the biggest early lever | A burst of sign-ups queues searches (one runs at a time) |
+| **Cookie-free analytics** | Privacy-friendly, no consent banner needed, fast | A person counts once per day; no cross-day user journeys before sign-up |
+| **Real numbers only on the landing page** | Trust is the product's promise | Less "social proof" until real figures are large |
 
 ---
 
@@ -616,32 +719,32 @@ Domain `applypie.in` (GoDaddy DNS; `www` and the old `sslip.io` addresses redire
 | Open sign-up | Abuse of the email feature (no verification yet) | Email verification and rate limits are the top roadmap item |
 | Single server | One VM, no off-site backups, Ubuntu 20.04 out of support | Off-site backups, uptime monitoring, OS upgrade |
 | Idle reclaim | Oracle can reclaim idle Always Free VMs | Daily activity; upgrading to Pay-As-You-Go (still free) removes the risk |
+| Sign-up bursts | Each new user's first search runs a full search; many sign-ups at once queue up | Move searches to a worker and search only the new user's roles (roadmap) |
+| Role coverage | The company list leans towards tech and product employers; some roles (e.g. healthcare, retail) will see few matches | Use the "roles visitors want" chart to add companies for unmet demand |
+| Anonymous events | Landing events can be spammed | Same-site check, bot filter and a 150-per-visitor daily cap |
 
 ---
 
 ## 14. Roadmap
 
-**Now: trust and safety** (before promoting the site)
+**Now: trust and launch readiness**
 1. Email verification at sign-up, plus "forgot password".
 2. CSRF protection, login rate limiting, and a cap on test emails.
+3. Launch on LinkedIn, WhatsApp communities and college groups with tagged links (`?ref=…`); read the dashboard weekly.
 
-**Next: reliability**
-3. Nightly off-site database backups (Oracle Object Storage) and tested restores.
-4. Uptime monitoring on `/healthz`, error reporting, and an alert when the 7 PM run fails.
-5. Move searches into a separate worker so the site stays fast during searches.
-6. Auto-deploy dev from GitHub; production deploys need approval. Protect `main`: CI is in place, but branch
-   protection on a private repo needs GitHub Pro.
-7. Versioned database migrations.
+**Next: activation and reliability**
+4. Search only the new user's roles for their first batch, in a separate worker, so it takes seconds, not minutes.
+5. Uptime monitoring, error reporting and an alert when the 7 PM run fails; nightly off-site backups.
+6. Weekly A/B tests on the landing headline and hero (the click-through and funnel are already measured).
+7. Grow coverage from demand: add companies for the roles visitors type most ("What visitors are looking for").
 
-**Later: product**
-8. Country and city preferences for abroad jobs (e.g. "only Singapore, Netherlands").
-9. Resume upload, with referral messages tailored to each job.
-10. Insights: applications per week, response rate, funnel by status.
-11. Per-user company lists (follow or mute companies).
-12. Bigger server to add browser-heavy companies (Booking.com, Zalando…).
-13. Upgrade the server OS, and move to an Ampere VM if capacity frees up.
-
----
+**Later: growth and revenue**
+8. Invite-a-friend (referral loop) and shareable job cards.
+9. Country and city preferences for abroad jobs; more countries.
+10. Resume upload, with referral notes tailored to each job.
+11. Hourly alerts for P1 jobs (a candidate "Pro" tier to test willingness to pay).
+12. Insights for users: applications per week, response rate, funnel by status.
+13. Bigger server or managed hosting; browser-heavy companies (Booking.com, Zalando…); versioned migrations.
 
 ## 15. Release history
 
@@ -655,6 +758,7 @@ Domain `applypie.in` (GoDaddy DNS; `www` and the old `sslip.io` addresses redire
 | 25 Nov 2026 | International | 68 companies abroad; relocation-only rule; ✈ tags, Abroad filter, settings switch |
 | 25 Nov 2026 | Storage + GitHub | Emailed reports deleted, daily housekeeping, capped logs, compressed backups; blank-recipient fix; code on GitHub with CI |
 | 25 Nov 2026 | Admin dashboard | Cookie-free analytics, sign-up funnel, engagement, delivery and scale metrics, "what to watch" signals, user and admin management |
+| 25 Nov 2026 | Any role + landing page | Role-agnostic product; Apple-style landing page; 2-step onboarding with instant first search; getting-started checklist; landing, activation and demand analytics; SEO and social previews |
 
 ---
 
@@ -670,3 +774,7 @@ Domain `applypie.in` (GoDaddy DNS; `www` and the old `sslip.io` addresses redire
 | **Relocation job** | A job outside India whose posting offers relocation support or visa sponsorship |
 | **Preview** | A search that builds the Excel sheet without emailing or marking jobs as sent |
 | **Dev / Prod** | The test site and the real site |
+| **North Star** | Weekly job actions (referral copied, job opened, marked applied) per active user |
+| **Activation** | A new user reaching value: onboarding done, first shortlist received, first job action |
+| **Click-through (CTR)** | Share of landing visitors who click a call to action |
+| **Demand** | Roles visitors type or pick on the landing page |

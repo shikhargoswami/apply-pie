@@ -35,6 +35,8 @@ def referral_message(job: Job, s: dict) -> str:
         name=s.get("candidate_name", ""),
         current_title=s.get("current_title", ""),
         experience_summary=s.get("experience_summary", ""),
+        as_title=f" as a {s['current_title']}" if s.get("current_title") else "",
+        summary=f", where I {s['experience_summary']}" if s.get("experience_summary") else "",
     ))
 
 

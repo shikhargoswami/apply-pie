@@ -34,5 +34,16 @@ def client(db):
         yield c
 
 
-def signup(client, email="a@example.com", password="secret123", name="A"):
-    return client.post("/signup", data={"name": name, "email": email, "password": password, "confirm": password})
+TEST_ROLES = ["Product Manager", "Business Analyst"]
+
+
+def signup(client, email="a@example.com", password="secret123", name="A", onboard=True):
+    """Create an account; by default also finish onboarding directly in the database, because the
+    real last onboarding step starts a live search of every company."""
+    r = client.post("/signup", data={"name": name, "email": email, "password": password})
+    if onboard:
+        from jobagent import store
+        user = store.get_user_by_email(email)
+        if user:
+            store.save_user_settings(user["id"], {"roles": TEST_ROLES, "onboarded": True})
+    return r

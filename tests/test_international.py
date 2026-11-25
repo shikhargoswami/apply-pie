@@ -9,6 +9,8 @@ from jobagent.pipeline import select_jobs
 from jobagent.report import write_excel
 from jobagent.sources import apply_region, ctx_for, Ctx
 
+BASE = {**DEFAULTS, "roles": ["Product Manager", "Business Analyst"]}
+
 RELOC = "3-5 years of experience. Relocation support will be provided to Bangkok."
 NO_RELOC = "3-5 years of experience. Must be willing to relocate to Bangkok."
 INTL = {"name": "Agoda", "ats": "greenhouse", "slug": "agoda", "region": "international"}
@@ -42,15 +44,15 @@ def test_international_ctx_searches_worldwide():
 
 def test_user_can_turn_off_abroad_jobs():
     results = [SourceResult("Agoda", "greenhouse", apply_region(INTL, _jobs()))]
-    on = select_jobs(results, {**DEFAULTS, "years_experience": 4}, seen=set())
-    off = select_jobs(results, {**DEFAULTS, "years_experience": 4, "include_abroad": False}, seen=set())
+    on = select_jobs(results, {**BASE, "years_experience": 4}, seen=set())
+    off = select_jobs(results, {**BASE, "years_experience": 4, "include_abroad": False}, seen=set())
     assert {j.ext_id for j in on} == {"1", "3"}
     assert [j.ext_id for j in off] == ["3"]
 
 
 def test_excel_marks_relocation(tmp_path):
     jobs = select_jobs([SourceResult("Agoda", "greenhouse", apply_region(INTL, _jobs()))],
-                       {**DEFAULTS, "years_experience": 4}, seen=set())
+                       {**BASE, "years_experience": 4}, seen=set())
     ws = load_workbook(write_excel(jobs, [], tmp_path / "r.xlsx"))["New Jobs"]
     header = [c.value for c in ws[1]]
     col = header.index("Relocation")
