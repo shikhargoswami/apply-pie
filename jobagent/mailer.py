@@ -23,7 +23,8 @@ def build_body(jobs: list[Job], results: list[SourceResult], roles: list[str], y
     top = jobs[:15]
     rows = "".join(
         f"<tr><td>{html.escape(j.priority)}</td><td><a href='{html.escape(j.url)}'>{html.escape(j.title)}</a></td>"
-        f"<td>{html.escape(j.company)}</td><td>{html.escape(j.exp_text)}</td>"
+        f"<td>{html.escape(j.company)}{' &#9992; ' + html.escape(j.location) + ' (relocation)' if j.relocation else ''}</td>"
+        f"<td>{html.escape(j.exp_text)}</td>"
         f"<td>{j.posted_at.strftime('%d %b') if j.posted_at else '-'}</td></tr>"
         for j in top
     )

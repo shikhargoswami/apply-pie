@@ -1,5 +1,8 @@
 """One adapter per careers platform. Each returns India jobs whose title matches a role.
 
+Companies marked `region: international` are searched worldwide (Ctx.abroad); their jobs outside
+India are then kept only when the posting offers relocation or visa sponsorship (see apply_region).
+
 Experience/date filtering happens later in the pipeline so all sources behave the same.
 When a company is being verified, Ctx.india_only is False and Ctx.limit caps the
 sample, so the check proves jobs can be pulled without doing a full crawl.
@@ -7,14 +10,14 @@ sample, so the check proves jobs can be pulled without doing a full crawl.
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 from typing import Callable
 from urllib.parse import quote
 
 from . import browser
 from .http import Http
-from .matching import (find_posted_date_in_text, html_to_text, is_india, parse_date,
+from .matching import (find_posted_date_in_text, html_to_text, is_india, offers_relocation, parse_date,
                        parse_relative_posted)
 from .models import Job
 
@@ -29,6 +32,7 @@ class Ctx:
     max_age_days: int
     india_only: bool = True
     limit: int | None = None  # stop after this many jobs (verification)
+    abroad: bool = False  # also accept jobs outside India (international companies)
 
     @property
     def cutoff(self) -> datetime:
@@ -38,7 +42,12 @@ class Ctx:
         return self.india_only and dt is not None and dt < self.cutoff
 
     def region_ok(self, *locations) -> bool:
-        return not self.india_only or is_india(*locations)
+        return not self.india_only or self.abroad or is_india(*locations)
+
+    @property
+    def india_filter(self) -> bool:
+        """Whether to ask the platform itself for India-only results."""
+        return self.india_only and not self.abroad
 
     def full(self, jobs: list) -> bool:
         return self.limit is not None and len(jobs) >= self.limit
@@ -111,7 +120,7 @@ def smartrecruiters(c: dict, ctx: Ctx) -> list[Job]:
     for role in ctx.roles:
         for offset in range(0, 300, 100):
             params = {"q": role, "limit": 100, "offset": offset}
-            if ctx.india_only:
+            if ctx.india_filter:
                 params["country"] = "in"
             content = ctx.http.get_json(base, params=params).get("content", [])
             for p in content:
@@ -184,7 +193,7 @@ def oracle(c: dict, ctx: Ctx) -> list[Job]:
     for role in ctx.roles:
         finder = (f"findReqs;siteNumber={site},limit=50,offset=0,sortBy=POSTING_DATES_DESC"
                   + (f",keyword=\"{role}\"" if role else "")
-                  + (f",locationId={c['location_id']}" if c.get("location_id") and ctx.india_only else ""))
+                  + (f",locationId={c['location_id']}" if c.get("location_id") and ctx.india_filter else ""))
         data = ctx.http.get_json(f"{api}/recruitingCEJobRequisitions",
                                  params={"onlyData": "true", "expand": "requisitionList", "finder": finder})
         for item in data.get("items", []):
@@ -275,11 +284,33 @@ def browser_page(c: dict, ctx: Ctx) -> list[Job]:
             # Search URLs are already India-scoped; still drop pages that clearly aren't India.
             if text and not ctx.region_ok(text[:6000]):
                 continue
-            jobs.append(Job(c["name"], item["title"], item["url"], "India" if ctx.india_only else "",
+            jobs.append(Job(c["name"], item["title"], item["url"], "India" if ctx.india_filter else "",
                             find_posted_date_in_text(text), text, "browser", item["url"]))
         if ctx.full(jobs):
             break
     return jobs
+
+
+def is_international(c: dict) -> bool:
+    return c.get("region") == "international"
+
+
+def ctx_for(c: dict, ctx: Ctx) -> Ctx:
+    return replace(ctx, abroad=True) if is_international(c) and ctx.india_only else ctx
+
+
+def apply_region(c: dict, jobs: list[Job]) -> list[Job]:
+    """International companies: keep India jobs, plus jobs abroad whose posting offers relocation."""
+    if not is_international(c):
+        return jobs
+    kept = []
+    for j in jobs:
+        if is_india(j.location):
+            kept.append(j)
+        elif offers_relocation(j.description):
+            j.relocation = True
+            kept.append(j)
+    return kept
 
 
 ADAPTERS = {

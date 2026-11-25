@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from jobagent.matching import build_title_matcher, experience_matches, is_india, parse_experience
+from jobagent.matching import build_title_matcher, experience_matches, is_india, offers_relocation, parse_experience
 from jobagent.models import Job
 from jobagent.pipeline import priority_of
 
@@ -57,3 +57,21 @@ def test_priority_buckets():
     assert priority_of(job(30), now).startswith("P2")
     assert priority_of(job(100), now).startswith("P3")
     assert priority_of(job(None), now).startswith("P4")
+
+
+@pytest.mark.parametrize("text, ok", [
+    ("Agoda provides relocation support for successful candidates who are not currently located in Bangkok.", True),
+    ("Relocation to Bangkok is required (Relocation support will be provided.)", True),
+    ("✈️ We can help you relocate to the UK ✅ We can sponsor visas.", True),
+    ("- Relocation support in case of international mobility", True),
+    ("This position may be eligible for relocation assistance.", True),
+    ("We offer visa sponsorship to Amsterdam.", True),
+    ("You must live local to your territory or be willing to relocate to the area.", False),
+    ("Are based in (or willing to relocate to) Paris, Bordeaux or Lyon.", False),
+    ("Please note relocation support is not provided for this role.", False),
+    ("We are unable to sponsor visas for this position.", False),
+    ("You must already have the right to work in the UK. Relocation package available.", False),
+    ("Great team, free lunch, hybrid work.", False),
+])
+def test_offers_relocation(text, ok):
+    assert offers_relocation(text) is ok

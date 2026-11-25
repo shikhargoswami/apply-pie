@@ -187,6 +187,7 @@ input[type="radio"], input[type="checkbox"] { width: auto; accent-color: var(--b
 .chip.error, .chip.failed, .chip.interrupted { background: var(--bad-soft); color: var(--bad); border-color: transparent }
 .chip.running, .chip.checking, .chip.info { background: var(--info-soft); color: var(--info); border-color: transparent }
 .chip.brand { background: var(--brand-soft); color: var(--brand); border-color: transparent }
+.chip.abroad { background: var(--info-soft); color: var(--info); border-color: transparent }
 
 /* segmented filter */
 .seg { display: inline-flex; padding: 3px; border-radius: 11px; background: var(--bg-soft); border: 1px solid var(--line); gap: 2px; flex-wrap: wrap }

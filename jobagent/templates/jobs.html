@@ -36,6 +36,8 @@
       <button type="button" data-value="P2">24-48h<span class="n">{{ counts.P2 }}</span></button>
       <button type="button" data-value="P3">Older<span class="n">{{ counts.P3 }}</span></button>
       {% if counts.P4 %}<button type="button" data-value="P4">No date<span class="n">{{ counts.P4 }}</span></button>{% endif %}
+      {% set abroad = jobs|selectattr("relocation")|list|length %}
+      {% if abroad %}<button type="button" data-value="abroad">Abroad<span class="n">{{ abroad }}</span></button>{% endif %}
     </div>
     <div class="input-icon" style="flex:1; max-width:320px; min-width:200px"><svg class="i"><use href="#i-search"/></svg>
       <input type="search" placeholder="Search role, company, city…" data-filter-search aria-label="Search jobs"></div>
@@ -44,7 +46,7 @@
   {% if jobs %}
   <div class="list">
     {% for j in jobs %}
-    <article class="item" data-filter-item data-group="{{ j.p }}" data-text="{{ (j.title ~ ' ' ~ j.company ~ ' ' ~ (j.location or ''))|lower }}">
+    <article class="item" data-filter-item data-group="{{ j.p }}" data-tags="{{ 'abroad' if j.relocation }}" data-text="{{ (j.title ~ ' ' ~ j.company ~ ' ' ~ (j.location or ''))|lower }}">
       <div class="co-avatar" style="--h:{{ j.company|hue }}">{{ j.company[0]|upper }}</div>
       <div style="min-width:0">
         <a class="item-title" href="{{ j.url }}" target="_blank" rel="noopener">{{ j.title }}</a>
@@ -53,6 +55,7 @@
         <div class="item-tags">
           {% if j.p == "P1" %}<span class="chip p1"><svg class="i"><use href="#i-zap"/></svg>Posted &lt; 24h</span>
           {% elif j.p == "P2" %}<span class="chip p2">Posted 24-48h</span>{% endif %}
+          {% if j.relocation %}<span class="chip abroad" title="Based outside India; the posting offers relocation / visa support"><svg class="i"><use href="#i-plane"/></svg>Relocation</span>{% endif %}
           {% if j.experience %}<span class="chip">{{ j.experience }}</span>{% endif %}
           {% if j.posted_at %}<span class="chip" title="Posted {{ j.posted_at[:10] }}"><svg class="i"><use href="#i-clock"/></svg>posted {{ j.posted_at|ago }}</span>{% endif %}
           <span class="chip" title="Emailed {{ (j.first_seen or '')[:10] }}"><svg class="i"><use href="#i-mail"/></svg>sent {{ j.first_seen|ago }}</span>

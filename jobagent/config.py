@@ -56,6 +56,7 @@ DEFAULTS = {
     "run_hour": 19,
     "timezone": "Asia/Kolkata",
     "daily_email": True,
+    "include_abroad": True,  # jobs outside India from international companies, only when relocation is offered
 }
 
 

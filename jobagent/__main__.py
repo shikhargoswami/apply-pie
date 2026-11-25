@@ -67,9 +67,10 @@ def main() -> None:
             companies = [x for x in companies if x["name"].lower() in {o.lower() for o in args.only}]
         ctx = Ctx(roles, build_title_matcher(roles, DEFAULTS["exclude_title_keywords"]), Http(), DEFAULTS["max_age_days"])
         results = fetch_all(companies, ctx)
-        print(f"\n{'Company':18} {'Platform':16} {'Title+India matches':>20}  Status")
+        print(f"\n{'Company':18} {'Platform':16} {'India':>6} {'Abroad+reloc':>13}  Status")
         for res in results:
-            print(f"{res.company:18} {res.ats:16} {len(res.jobs):>20}  {res.error or 'OK'}")
+            abroad = sum(j.relocation for j in res.jobs)
+            print(f"{res.company:18} {res.ats:16} {len(res.jobs) - abroad:>6} {abroad:>13}  {res.error or 'OK'}")
     else:
         import uvicorn
         uvicorn.run("jobagent.web:app", host=args.host, port=args.port)

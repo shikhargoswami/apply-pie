@@ -53,7 +53,8 @@
       const q = (search?.value || "").trim().toLowerCase();
       let shown = 0;
       items.forEach((el) => {
-        const ok = (!q || el.dataset.text.includes(q)) && (seg === "all" || el.dataset.group === seg);
+        const tags = (el.dataset.tags || "").split(" ");
+        const ok = (!q || el.dataset.text.includes(q)) && (seg === "all" || el.dataset.group === seg || tags.includes(seg));
         el.hidden = !ok;
         shown += ok;
       });

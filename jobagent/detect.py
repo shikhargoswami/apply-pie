@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from . import browser
 from .http import Http
 from .matching import build_title_matcher
-from .sources import ADAPTERS, Ctx
+from .sources import ADAPTERS, Ctx, apply_region, ctx_for
 
 log = logging.getLogger(__name__)
 
@@ -119,7 +119,8 @@ def describe(cfg: dict) -> str:
     return f"{cfg['ats'].title()} ({cfg.get('slug', '')})"
 
 
-def verify_company(name: str, url: str | None, roles: list[str], exclude: list[str]) -> VerifyResult:
+def verify_company(name: str, url: str | None, roles: list[str], exclude: list[str],
+                   region: str = "india") -> VerifyResult:
     http = Http(retries=1)
     found: list[dict] = []  # from the URL / careers page: trustworthy, used directly
     if url:
@@ -168,19 +169,22 @@ def verify_company(name: str, url: str | None, roles: list[str], exclude: list[s
                           + ". Try pasting the URL of the page that lists the jobs (or a single job link).")
         return result
 
-    result.matching = count_matching(result.config, roles, exclude, http)
+    result.matching = count_matching({**result.config, "region": region}, roles, exclude, http)
     result.message = f"Verified via {describe(result.config)}. Sample jobs: " + "; ".join(result.samples)
     return result
 
 
 def count_matching(cfg: dict, roles: list[str], exclude: list[str], http: Http | None = None) -> int | None:
-    """How many current India jobs match the roles (capped at 20 so the check stays quick)."""
+    """How many current India jobs (or relocation jobs abroad, for international companies) match the roles.
+
+    Capped at 20 so the check stays quick.
+    """
     if cfg["ats"] == "browser":
         return None
     try:
         ctx = Ctx(roles=roles, title_ok=build_title_matcher(roles, exclude), http=http or Http(retries=1),
                   max_age_days=30, limit=20)
-        return len(ADAPTERS[cfg["ats"]](cfg, ctx))
+        return len(apply_region(cfg, ADAPTERS[cfg["ats"]](cfg, ctx_for(cfg, ctx))))
     except Exception as e:
         log.info("matching count failed: %s", e)
         return None

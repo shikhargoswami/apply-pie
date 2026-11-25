@@ -16,6 +16,8 @@
     <div class="span-2"><label for="c-url">Careers page or any job link <span class="muted" style="font-weight:400">(optional, but much more reliable)</span></label>
       <input id="c-url" name="url" placeholder="https://company.com/careers"></div>
     <div><button class="btn block"><svg class="i"><use href="#i-plus"/></svg>Check &amp; add</button></div>
+    <div class="span-2" style="grid-column:1 / -1"><label class="switch"><input type="checkbox" name="international" value="true">
+      <span>Company is based abroad<small>Its jobs outside India are included only when the posting offers relocation or visa sponsorship.</small></span></label></div>
   </form>
 </section>
 
@@ -60,6 +62,7 @@
   <div class="row" style="justify-content:space-between">
     <div class="seg" data-filter-seg>
       <button type="button" class="on" data-value="all">All<span class="n">{{ live|length }}</span></button>
+      <button type="button" data-value="international">International<span class="n">{{ live|selectattr("region", "equalto", "international")|list|length }}</span></button>
       <button type="button" data-value="found">With matches</button>
       <button type="button" data-value="failed">Failing</button>
       <button type="button" data-value="paused">Paused</button>
@@ -70,10 +73,10 @@
   <div class="co-grid">
     {% for c in live %}
     {% set group = "paused" if not c.enabled else ("failed" if c.last_error else ("found" if c.last_found else "none")) %}
-    <article class="co {{ 'paused' if not c.enabled }}" data-filter-item data-group="{{ group }}" data-text="{{ c.name|lower }}">
+    <article class="co {{ 'paused' if not c.enabled }}" data-filter-item data-group="{{ group }}" data-tags="{{ c.region or '' }}" data-text="{{ c.name|lower }}">
       <div class="co-avatar" style="--h:{{ c.name|hue }}">{{ c.name[0]|upper }}</div>
       <div class="co-body">
-        <div class="co-name">{{ c.name }}{% if not c.enabled %}<span class="chip">paused</span>{% endif %}</div>
+        <div class="co-name">{{ c.name }}{% if c.region == "international" %}<span class="chip abroad" title="Abroad: relocation jobs only"><svg class="i"><use href="#i-globe"/></svg>Intl</span>{% endif %}{% if not c.enabled %}<span class="chip">paused</span>{% endif %}</div>
         {% set src = describe(c.config)|replace(" ()", "") %}<div class="co-src" title="{{ src }}">{{ src }}</div>
         <div class="co-foot">
           <span style="font-size:12.5px" {% if c.last_error %}title="{{ c.last_error }}"{% endif %}>

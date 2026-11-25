@@ -31,6 +31,38 @@ def is_india(*locations: str | None) -> bool:
     return any(loc and INDIA_RE.search(loc) for loc in locations)
 
 
+# ---------------------------------------------------------------- relocation (jobs outside India)
+
+# The company has to offer help; "must be willing to relocate" (at your own cost) does not count.
+_RELOC_RE = re.compile(
+    r"\brelocation\s+(?:support|assistance|package|bonus|allowance|benefits?|budget|help|programm?e?|stipend)"
+    r"|\brelocation\s+(?:is\s+|will\s+be\s+|can\s+be\s+)?(?:provided|offered|available|covered|supported|paid)"
+    r"|\b(?:support|assist|help)\w*\s+(?:you\s+)?(?:with\s+)?(?:your\s+|the\s+)?relocat\w*"
+    r"|\bvisa\s+(?:sponsorship|support|assistance)|\bsponsor\w*\s+(?:your\s+|a\s+|the\s+)?(?:work\s+)?visas?\b",
+    re.I)
+# A sentence that rules it out, e.g. "relocation is not provided", "we are unable to sponsor visas",
+# "you must already have the right to work in the UK".
+_RELOC_NEG_RE = re.compile(
+    r"\b(?:no|not|unable|cannot|can't|can not|don't|do not|won't|will not|isn't|is not|without)\b[^.;:]{0,60}"
+    r"\b(?:relocat\w*|sponsor\w*|visa\w*)|"
+    r"\b(?:relocat\w*|sponsor\w*|visa\w*)\b[^.;:]{0,60}\b(?:not\s+(?:be\s+)?(?:provided|available|offered|possible|"
+    r"supported|considered)|unavailable)|"
+    r"\b(?:must|should|need to)\s+(?:already\s+)?(?:have|hold|possess)\b[^.;:]{0,40}"
+    r"\b(?:right|authori[sz]ation|eligib\w*)\s+to\s+work",
+    re.I)
+_SENTENCE_RE = re.compile(r"(?<=[.!?;])\s+|\n+")
+
+
+def offers_relocation(text: str | None) -> bool:
+    """True when a posting says it supports relocation / visa sponsorship and nothing in it rules that out."""
+    if not text:
+        return False
+    sentences = _SENTENCE_RE.split(text)
+    if any(_RELOC_NEG_RE.search(s) for s in sentences):
+        return False
+    return any(_RELOC_RE.search(s) for s in sentences)
+
+
 # ---------------------------------------------------------------- titles
 
 def build_title_matcher(roles: list[str], exclude: list[str]):
