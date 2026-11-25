@@ -123,6 +123,7 @@ def create_user(email: str, password_hash: str, name: str) -> int:
         if first and SETTINGS_FILE.exists():  # carry over pre-accounts settings
             settings.update(json.loads(SETTINGS_FILE.read_text()))
         settings["email_to"] = settings.get("email_to") or email
+        settings["onboarded"] = bool(first and SETTINGS_FILE.exists())  # everyone else picks their roles first
         if name and not settings.get("candidate_name"):
             settings["candidate_name"] = name
         uid = con.execute(

@@ -3,17 +3,30 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>{{ app_name }}</title>
-<meta name="description" content="Fresh jobs from official careers sites, matched to your role and experience, emailed daily.">
+{% set page_desc = "Apply Pie checks official company careers pages every day and sends you only the new jobs that fit your role and experience, freshest first, with a referral message ready to send. Free during beta." %}
+<title>{% block title %}{{ app_name }}{% endblock %}</title>
+<meta name="description" content="{{ page_desc }}">
+<link rel="canonical" href="{{ site_url }}{{ request.url.path }}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="{{ app_name }}">
+<meta property="og:title" content="{{ app_name }}: fresh jobs, before the crowd">
+<meta property="og:description" content="{{ page_desc }}">
+<meta property="og:url" content="{{ site_url }}{{ request.url.path }}">
+<meta property="og:image" content="{{ site_url }}/static/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#faf8f5" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f0d0b" media="(prefers-color-scheme: dark)">
+{% if app_env != "prod" %}<meta name="robots" content="noindex">{% endif %}
 <link rel="icon" href="/static/logo.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
 <link rel="stylesheet" href="/static/app.css?v={{ app_version }}">
+{% block head %}{% endblock %}
 <script>try { const t = localStorage.getItem("theme"); if (t) document.documentElement.dataset.theme = t } catch (e) {}</script>
 {% block refresh %}{% if running %}<meta http-equiv="refresh" content="20">{% endif %}{% endblock %}
 </head>
-<body class="{{ 'authed' if user }}">
+<body class="{{ 'authed' if user }} {% block body_class %}{% endblock %}">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-jobs" viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="7" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></symbol>
   <symbol id="i-applied" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></symbol>
@@ -57,7 +70,7 @@
 <header class="top"><div class="top-in">
   <a class="logo" href="/"><img src="/static/logo.svg" alt="" width="28" height="28">{{ app_name }}</a>
   {% if app_env != "prod" %}<span class="env-badge" title="{{ app_env }} environment">{{ app_env|upper }}</span>{% endif %}
-  {% if user %}
+  {% if user and tab != "welcome" %}
   <nav class="tabs" aria-label="Main">
     {% for key, href, label in tabs[:4] %}
     <a href="{{ href }}" class="{{ 'active' if tab == key }}"><svg class="i"><use href="#i-{{ key }}"/></svg>{{ label }}</a>
@@ -65,6 +78,7 @@
     {% if user.is_admin %}<a href="/admin" class="{{ 'active' if tab == 'admin' }}"><svg class="i"><use href="#i-chart"/></svg>Admin</a>{% endif %}
   </nav>
   {% endif %}
+  {% block header_links %}{% endblock %}
   <div class="top-right">
     <button class="icon-btn" type="button" data-theme-toggle title="Switch light / dark"><svg class="i i-lg"><use href="#i-moon"/></svg><span class="sr">Theme</span></button>
     {% if user %}
@@ -89,8 +103,8 @@
       </div>
     </details>
     {% else %}
-    <a class="btn ghost sm" href="/login">Log in</a>
-    {% if signup %}<a class="btn sm" href="/signup">Create account</a>{% endif %}
+    <a class="btn ghost sm" href="/login" data-cta="nav-login">Log in</a>
+    {% if signup %}<a class="btn sm pill" href="/signup" data-cta="nav-signup">Get started</a>{% endif %}
     {% endif %}
   </div>
 </div></header>
@@ -107,12 +121,14 @@
 <div class="toasts" role="status"><div class="toast {{ flash[0] }}"><svg class="i"><use href="#i-{{ 'alert' if flash[0] == 'error' else 'check' }}"/></svg><div>{{ flash[1] }}</div></div></div>
 {% endif %}
 
+{% block page %}
 <main>
   {% if user and not smtp_ok %}<div class="banner error"><svg class="i"><use href="#i-mail"/></svg>Email isn't configured on the server, so reports can't be sent (SMTP_USER / SMTP_PASSWORD).</div>{% endif %}
   {% if user and running %}<div class="banner running"><svg class="i spin"><use href="#i-refresh"/></svg>A search is running. This page updates automatically.</div>{% endif %}
   {% block content %}{% endblock %}
 </main>
-<footer class="foot"><span>{{ app_name }} &middot; job hunting, easy as pie</span><span>{{ app_version }}{% if app_env != "prod" %} &middot; {{ app_env }} environment{% endif %}</span></footer>
+{% endblock %}
+{% block footer %}<footer class="foot"><span>{{ app_name }} &middot; job hunting, easy as pie</span><span>{{ app_version }}{% if app_env != "prod" %} &middot; {{ app_env }} environment{% endif %}</span></footer>{% endblock %}
 <script src="/static/app.js?v={{ app_version }}"></script>
 </body>
 </html>

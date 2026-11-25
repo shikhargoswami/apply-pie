@@ -83,13 +83,15 @@ def test_metrics_numbers(client, db):
                            Job("Adobe", "PM", "u2", "Pune", now, ext_id="2", priority="P3 - Older")], emailed=True)
     job = db.user_jobs(b["id"])[0]
     db.set_applied(b["id"], job["id"], True)
+    analytics.record("onboarding_done", user_id=b["id"])
+    analytics.record("first_email", user_id=b["id"])
     m = analytics.metrics(30)
     assert m["kpis"]["signups"] == 2 and m["kpis"]["visitors"] >= 2
     assert m["kpis"]["delivered"] == 2 and m["kpis"]["applied"] == 1 and m["kpis"]["apply_rate"] == 50.0
     funnel = {f["name"]: f["value"] for f in m["funnel"]}
-    assert funnel["Created an account"] == 2 and funnel["Received a job email"] == 1 and funnel["Marked a job applied"] == 1
-    values = [f["value"] for f in m["funnel"]]
-    assert values[2:] == sorted(values[2:], reverse=True)   # account -> email -> applied never grows
+    assert funnel["Created an account"] == 2 and funnel["Finished onboarding"] == 1
+    assert funnel["Received their first job email"] == 1 and funnel["Marked a job applied"] == 1
+    assert m["activation"]["onboarded_pct"] == 50.0 and m["activation"]["hours_to_first_email"] is not None
     assert m["delivery"]["fresh_share"] == 50.0 and m["delivery"]["abroad_share"] == 50.0
     assert m["series"]["users_total"][-1] == 2 and len(m["series"]["days"]) == 30
     assert {u["email"] for u in m["users"]} == {"a@example.com", "b@example.com"}

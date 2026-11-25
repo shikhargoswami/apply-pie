@@ -25,11 +25,19 @@ from .auth import session_secret
 from .config import APP_ENV, APP_VERSION, DATA_DIR
 
 # Kinds sent by the browser (everything else is recorded server-side).
-CLIENT_EVENTS = {"copy_referral", "open_job"}
+CLIENT_EVENTS = {"copy_referral", "open_job"}  # logged-in users
+# Landing page and sign-up form, for visitors without an account (rate-limited per visitor per day).
+ANON_EVENTS = {"landing_cta", "role_entered", "role_chip", "scroll_depth", "section_view", "faq_open",
+               "signup_started"}
+ANON_DAILY_LIMIT = 150
+_anon_counts: dict[str, int] = {}
 BOT_RE = re.compile(r"bot|crawl|spider|slurp|curl|wget|python|httpx|go-http|java/|monitor|uptime|preview|"
                     r"headless|lighthouse|facebookexternalhit|whatsapp|scan", re.I)
 MOBILE_RE = re.compile(r"mobi|android|iphone|ipad", re.I)
 IST_SHIFT = "'+5 hours', '+30 minutes'"  # SQLite modifiers: bucket days in India time
+LANDING_SECTIONS = [("hero", "Hero"), ("how", "How it works"), ("early", "Why timing matters"), ("why", "Why Apply Pie"),
+                    ("companies", "Companies"), ("compare", "Job boards vs us"), ("numbers", "Numbers"), ("faq", "FAQ"),
+                    ("final", "Final call to action")]
 
 _buffer: list[tuple] = []
 _lock = threading.Lock()
@@ -89,6 +97,21 @@ def event(request, kind: str, user_id: int | None = None, meta: str | None = Non
     """A product event (signup, login, applied…) tied to the current visitor."""
     ua = request.headers.get("user-agent", "")
     record(kind, user_id=user_id, visitor=visitor_id(client_ip(request), ua), device=device(ua), meta=meta)
+
+
+def allow_anonymous(visitor: str) -> bool:
+    """Cap anonymous events per visitor per day (the visitor hash already changes daily)."""
+    with _lock:
+        if len(_anon_counts) > 50000:  # new day or a flood: start over
+            _anon_counts.clear()
+        _anon_counts[visitor] = _anon_counts.get(visitor, 0) + 1
+        return _anon_counts[visitor] <= ANON_DAILY_LIMIT
+
+
+def user_did(user_id: int, kind: str) -> bool:
+    flush()
+    with store.connect() as con:
+        return con.execute("SELECT 1 FROM events WHERE user_id=? AND kind=? LIMIT 1", (user_id, kind)).fetchone() is not None
 
 
 def flush() -> None:
@@ -200,16 +223,70 @@ def metrics(days: int = 30) -> dict:
         # Funnel: each step is a subset of the one before. (Saving settings isn't a step: accounts start with
     # working defaults, so it's reported separately as "customised settings".)
         new_users = "SELECT id FROM users WHERE created_at>=?"
+
+        def visitors_with(kind: str, extra: str = "", *args) -> int:
+            return one("SELECT COUNT(DISTINCT visitor || " + day("ts") + f") FROM events WHERE kind=? AND ts>=? {extra}",
+                       kind, s, *args)
+
+        def new_users_with(kind: str) -> int:
+            return one(f"SELECT COUNT(DISTINCT user_id) FROM events WHERE kind=? AND user_id IN ({new_users})", kind, s)
+
+        onboarded = new_users_with("onboarding_done")
+        got_email = new_users_with("first_email")
         funnel = [
             ("Visited the site", cur["visitors"]),
-            ("Opened the sign-up page", one("SELECT COUNT(DISTINCT visitor || " + day("ts") + ") FROM events "
-                                            "WHERE kind='view' AND path='/signup' AND ts>=?", s)),
+            ("Opened the sign-up page", visitors_with("view", "AND path='/signup'")),
+            ("Started filling in the form", visitors_with("signup_started")),
             ("Created an account", cur["signups"]),
-            ("Received a job email", one("SELECT COUNT(DISTINCT user_id) FROM user_jobs WHERE emailed_at IS NOT NULL "
-                                         f"AND user_id IN ({new_users})", s)),
+            ("Finished onboarding", onboarded),
+            ("Received their first job email", got_email),
             ("Marked a job applied", one("SELECT COUNT(DISTINCT user_id) FROM user_jobs WHERE applied_at IS NOT NULL "
                                          f"AND user_id IN ({new_users})", s)),
         ]
+
+        # Landing page behaviour (anonymous events from landing.js).
+        landing_visitors = visitors_with("view", "AND path='/'")
+        cta_visitors = visitors_with("landing_cta")
+        landing = {
+            "visitors": landing_visitors,
+            "cta_visitors": cta_visitors,
+            "ctr": _pct(cta_visitors, landing_visitors),
+            "role_typed": visitors_with("role_entered"),
+            "scroll": [{"name": f"Reached {m}%", "value": visitors_with("scroll_depth", "AND meta=?", str(m))}
+                       for m in (25, 50, 75, 100)],
+            "sections": [{"name": label, "value": visitors_with("section_view", "AND meta=?", sid)}
+                         for sid, label in LANDING_SECTIONS],
+            "cta_positions": [{"name": r[0], "value": r[1]} for r in con.execute(
+                "SELECT meta, COUNT(*) c FROM events WHERE kind='landing_cta' AND ts>=? GROUP BY meta ORDER BY c DESC LIMIT 10",
+                (s,))],
+            "faq": [{"name": r[0], "value": r[1]} for r in con.execute(
+                "SELECT meta, COUNT(*) c FROM events WHERE kind='faq_open' AND ts>=? GROUP BY meta ORDER BY c DESC", (s,))],
+        }
+        demand = [{"name": r[0], "value": r[1]} for r in con.execute(
+            "SELECT lower(trim(meta)) m, COUNT(*) c FROM events WHERE kind IN ('role_entered','role_chip') AND ts>=? "
+            "AND meta IS NOT NULL GROUP BY m ORDER BY c DESC LIMIT 10", (s,))]
+
+        # Activation: how fast and how often new users reach value.
+        signup_times = {r[0]: r[1] for r in con.execute("SELECT id, created_at FROM users WHERE created_at>=?", (s,))}
+        first_emails = {r[0]: r[1] for r in con.execute(
+            f"SELECT user_id, MIN(ts) FROM events WHERE kind='first_email' AND user_id IN ({new_users}) GROUP BY user_id", (s,))}
+        hours = [(datetime.fromisoformat(first_emails[u]) - datetime.fromisoformat(signup_times[u])).total_seconds() / 3600
+                 for u in first_emails if u in signup_times]
+        acted = one("SELECT COUNT(DISTINCT user_id) FROM (SELECT user_id FROM events WHERE kind IN ('copy_referral','open_job') "
+                    f"AND user_id IN ({new_users}) UNION SELECT user_id FROM user_jobs WHERE applied_at IS NOT NULL "
+                    f"AND user_id IN ({new_users}))", s, s)
+        started_form = visitors_with("signup_started")
+        email_visits = visitors_with("view", "AND ref='email'")
+        activation = {
+            "onboarded_pct": _pct(onboarded, cur["signups"]),
+            "first_email_pct": _pct(got_email, cur["signups"]),
+            "hours_to_first_email": round(statistics.median(hours), 1) if hours else None,
+            "acted_pct": _pct(acted, cur["signups"]),
+            "form_started": started_form,
+            "form_completion": _pct(cur["signups"], started_form) if started_form else None,
+            "email_visits": email_visits,
+            "email_ctr": _pct(email_visits, cur["emails"]),
+        }
 
         def active_since(delta: timedelta) -> int:
             return one("SELECT COUNT(DISTINCT user_id) FROM events WHERE user_id IS NOT NULL AND ts>=?",
@@ -234,7 +311,8 @@ def metrics(days: int = 30) -> dict:
                           "WHERE applied_at IS NOT NULL GROUP BY 1 ORDER BY c DESC")
         top_companies = ranked("SELECT company, COUNT(*) c FROM user_jobs WHERE emailed_at>=? GROUP BY company "
                                "ORDER BY c DESC", s)
-        feature_use = ranked("SELECT kind, COUNT(*) c FROM events WHERE ts>=? AND kind NOT IN ('view','req') "
+        not_features = ", ".join(f"'{k}'" for k in {"view", "req", "first_email", *ANON_EVENTS})
+        feature_use = ranked(f"SELECT kind, COUNT(*) c FROM events WHERE ts>=? AND kind NOT IN ({not_features}) "
                              "GROUP BY kind ORDER BY c DESC", s, limit=12)
 
         delivered_rows = con.execute("SELECT priority, relocation FROM user_jobs WHERE emailed_at>=?", (s,)).fetchall()
@@ -271,6 +349,11 @@ def metrics(days: int = 30) -> dict:
         u.pop("settings", None)
 
     role_counts = Counter(r for st in settings for r in st["roles"])
+    buckets = Counter()
+    for st in settings:
+        if st["roles"]:
+            y = float(st["years_experience"])
+            buckets["0–2 yrs" if y < 2 else "2–5 yrs" if y < 5 else "5–8 yrs" if y < 8 else "8+ yrs"] += 1
     run_status = Counter(r["status"] for r in runs)
     disk = shutil.disk_usage(DATA_DIR) if DATA_DIR.exists() else None
     mem = _memory()
@@ -295,8 +378,12 @@ def metrics(days: int = 30) -> dict:
             "abroad_share": _pct(sum(1 for r in delivered_rows if r["relocation"]), len(delivered_rows)),
             "email_problems": sum(1 for r in runs if (r["message"] or "").startswith("Email skipped")),
         },
+        "landing": landing,
+        "demand": demand,
+        "activation": activation,
         "audience": {
             "roles": [{"name": k, "value": v} for k, v in role_counts.most_common(8)],
+            "experience": [{"name": k, "value": buckets.get(k, 0)} for k in ("0–2 yrs", "2–5 yrs", "5–8 yrs", "8+ yrs")],
             "daily_email_on": sum(1 for st in settings if st["daily_email"]),
             "abroad_on": sum(1 for st in settings if st.get("include_abroad", True)),
             "users": len(settings),
@@ -359,6 +446,18 @@ def signals(m: dict) -> list[tuple[str, str, str]]:
         out.append(("warn", f"{len(failing)} company sources are failing", ", ".join(failing[:6])))
     if m["delivery"]["email_problems"]:
         out.append(("error", "Some daily emails were not sent", f"{m['delivery']['email_problems']} in this period."))
+    lp, act = m["landing"], m["activation"]
+    if lp["visitors"] >= 50 and (lp["ctr"] or 0) < 5:
+        out.append(("info", "The landing page isn't converting clicks",
+                    f"Only {lp['ctr'] or 0}% of landing visitors click a call to action. Try a sharper headline or hero."))
+    if act["form_started"] >= 20 and (act["form_completion"] or 0) < 40:
+        out.append(("warn", "People abandon the sign-up form",
+                    f"{act['form_completion'] or 0}% of people who start it finish. Remove a field or explain the value."))
+    if k["signups"] >= 10 and (act["onboarded_pct"] or 0) < 60:
+        out.append(("warn", "New users drop out of onboarding", f"Only {act['onboarded_pct'] or 0}% finish setting up."))
+    if act["hours_to_first_email"] is not None and act["hours_to_first_email"] > 24:
+        out.append(("warn", "New users wait too long for value",
+                    f"Median time to the first job email is {act['hours_to_first_email']} h."))
     if k["visitors"] >= 50 and (k["conversion"] or 0) < 2:
         out.append(("info", "Few visitors sign up", f"{k['conversion'] or 0}% of visitors create an account. "
                     "Test the landing page headline and the sign-up call to action."))

@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Get set up · {{ app_name }}{% endblock %}
+{% block content %}
+<div class="auth">
+  <section class="card auth-card wide">
+    <div class="progress-dots" aria-label="Step {{ step + 1 }} of 3"><i class="on"></i><i class="on"></i><i class="{{ 'on' if step == 2 }}"></i></div>
+    {% if step == 1 %}
+    <h1>What are you looking for?</h1>
+    <p class="muted" style="margin:4px 0 22px">We'll only send roles that match, in India and, if you like, abroad.</p>
+    <form method="post" action="/welcome" class="stack">
+      <div><label for="roles">Job roles</label>
+        <input id="roles" name="roles" value="{{ s.roles|join(', ') }}" placeholder="e.g. Software Engineer, Data Analyst" required autofocus>
+        <div class="hint">Separate roles with commas. We match titles containing them, so "Software Engineer" also finds "Senior Software Engineer II".</div>
+        <div class="chips-row" aria-label="Popular roles">
+          {% set chosen = s.roles|map("lower")|list %}
+          {% for r in popular %}<button type="button" class="chip-btn {{ 'on' if r|lower in chosen }}" data-add-role="{{ r }}">+ {{ r }}</button>{% endfor %}
+        </div></div>
+      <div><label for="years">Years of experience</label>
+        <div class="stepper"><button type="button" data-step="-0.5" aria-label="Less">−</button>
+          <input id="years" name="years_experience" type="number" step="0.5" min="0" max="40" value="{{ '%g'|format(s.years_experience|float) }}" required>
+          <button type="button" data-step="0.5" aria-label="More">+</button></div>
+        <div class="hint">We'll show roles within ±6 months of this, so you only see jobs you can realistically get.</div></div>
+      <button class="btn block lg pill">Continue</button>
+    </form>
+    {% else %}
+    <h1>How should we send them?</h1>
+    <p class="muted" style="margin:4px 0 22px">Almost done. Everything here can be changed later in Settings.</p>
+    <form method="post" action="/welcome/2" class="stack">
+      <div><label for="hour">Send my shortlist at</label><select id="hour" name="run_hour">
+        {% for h in range(24) %}<option value="{{ h }}" {% if h == s.run_hour|int %}selected{% endif %}>{{ "%02d:00"|format(h) }} IST{{ " (recommended)" if h == 19 }}</option>{% endfor %}</select></div>
+      <label class="switch"><input type="checkbox" name="include_abroad" value="true" {% if s.include_abroad %}checked{% endif %}>
+        <span>Include jobs abroad that offer relocation<small>Companies like Agoda, Monzo and N26, only when the post offers relocation or a visa.</small></span></label>
+      <details class="optional" {% if s.current_title %}open{% endif %}><summary>Personalise your referral messages <span class="muted">(optional)</span></summary>
+        <div class="stack" style="margin-top:12px">
+          <div><label for="name">Your name</label><input id="name" name="name" value="{{ s.candidate_name or user.name or '' }}" autocomplete="name"></div>
+          <div><label for="title">Current or most recent title</label><input id="title" name="current_title" value="{{ s.current_title }}" placeholder="e.g. Software Engineer at Infosys"></div>
+          <div><label for="summary">One line about your experience</label><input id="summary" name="experience_summary" value="{{ s.experience_summary }}" placeholder="e.g. built payment APIs used by 2M people">
+            <div class="hint">Start with a verb. It goes into: "…I have {{ '%g'|format(s.years_experience|float) }} years of experience, where I <i>built payment APIs…</i>"</div></div>
+        </div></details>
+      <button class="btn block lg pill">Find my jobs</button>
+      <a class="hint" href="/welcome" style="text-align:center">← Back</a>
+    </form>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

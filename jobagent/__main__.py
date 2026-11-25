@@ -71,13 +71,13 @@ def main() -> None:
 
         print(cleanup())
     elif args.cmd == "check":
-        from .config import DEFAULTS
+        from .config import DEFAULTS, POPULAR_ROLES
         from .http import Http
         from .matching import build_title_matcher
         from .pipeline import fetch_all
         from .sources import Ctx
 
-        roles = sorted({r for u in store.all_users() for r in store.user_settings(u)["roles"]}) or DEFAULTS["roles"]
+        roles = sorted({r for u in store.all_users() for r in store.user_settings(u)["roles"]}) or POPULAR_ROLES[:3]
         companies = store.pipeline_companies()
         if args.only:
             companies = [x for x in companies if x["name"].lower() in {o.lower() for o in args.only}]

@@ -5,6 +5,8 @@ from jobagent.models import Job, SourceResult
 from jobagent.pipeline import select_jobs
 from jobagent.report import write_excel
 
+BASE = {**DEFAULTS, "roles": ["Product Manager", "Business Analyst"]}
+
 
 def _results():
     now = datetime.now(timezone.utc)
@@ -20,7 +22,7 @@ def _results():
 
 
 def test_select_filters_and_sorts_fresh_first():
-    picked = select_jobs(_results(), {**DEFAULTS, "years_experience": 3}, seen=set())
+    picked = select_jobs(_results(), {**BASE, "years_experience": 3}, seen=set())
     assert [j.ext_id for j in picked] == ["2", "1"]   # 8+ yrs and the non-PM role are dropped
     assert picked[0].priority.startswith("P1")
     assert "Acme" in picked[0].referral_message
@@ -28,12 +30,12 @@ def test_select_filters_and_sorts_fresh_first():
 
 def test_select_skips_already_sent():
     seen = {"acme|2"}
-    picked = select_jobs(_results(), {**DEFAULTS, "years_experience": 3}, seen=seen)
+    picked = select_jobs(_results(), {**BASE, "years_experience": 3}, seen=seen)
     assert [j.ext_id for j in picked] == ["1"]
 
 
 def test_excel_report(tmp_path):
-    picked = select_jobs(_results(), {**DEFAULTS, "years_experience": 3}, seen=set())
+    picked = select_jobs(_results(), {**BASE, "years_experience": 3}, seen=set())
     path = write_excel(picked, _results(), tmp_path / "r.xlsx")
     from openpyxl import load_workbook
     wb = load_workbook(path)

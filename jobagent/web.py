@@ -9,20 +9,20 @@ import time
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 import httpx
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 from fastapi import Depends, FastAPI, Form, HTTPException, Request
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
 from . import analytics, housekeeping, persist, store
 from .auth import hash_password, session_secret, signup_open, verify_password
-from .config import APP_ENV, APP_NAME, APP_VERSION, REPORTS_DIR
+from .config import APP_ENV, APP_NAME, APP_VERSION, POPULAR_ROLES, REPORTS_DIR, SITE_URL
 from .detect import count_matching, describe, verify_company
 from .housekeeping import REPORT_DAYS
 from .mailer import send_report, mail_configured
@@ -164,7 +164,8 @@ def back(path: str) -> RedirectResponse:
 def render(request: Request, name: str, user: dict | None, **ctx):
     msg = request.session.pop("flash", None)
     base = {"user": user, "flash": msg, "tab": name.split(".")[0], "smtp_ok": mail_configured(),
-            "running": is_running(), "app_name": APP_NAME, "app_env": APP_ENV, "app_version": APP_VERSION}
+            "running": is_running(), "app_name": APP_NAME, "app_env": APP_ENV, "app_version": APP_VERSION,
+            "site_url": SITE_URL}
     if user:
         base["notifications"] = store.unread_notifications(user["id"])
         base["s"] = store.user_settings(user)
@@ -208,28 +209,88 @@ def signup_page(request: Request):
     if not signup_open(n):
         flash(request, "Sign-up is closed on this site. Ask the admin for an account.", "error")
         return back("/login")
-    return render(request, "signup.html", None, first=n == 0, signup=True)
+    role = request.query_params.get("role", "").strip()[:60]
+    return render(request, "signup.html", None, first=n == 0, signup=True, role=role)
+
+
+def _clean_roles(text: str) -> list[str]:
+    seen, roles = set(), []
+    for r in text.split(","):
+        r = " ".join(r.split())[:60]
+        if r and r.lower() not in seen:
+            seen.add(r.lower())
+            roles.append(r)
+    return roles[:8]
 
 
 @app.post("/signup")
 def signup(request: Request, name: str = Form(""), email: str = Form(...), password: str = Form(...),
-           confirm: str = Form(...)):
+           confirm: str = Form(""), role: str = Form("")):
     email = email.strip().lower()
     if not signup_open(store.user_count()):
         return back("/login")
     error = (None if EMAIL_RE.match(email) else "Enter a valid email.") \
-        or (None if len(password) >= 8 else "Password must be at least 8 characters.") \
-        or (None if password == confirm else "Passwords don't match.") \
-        or ("An account with this email already exists." if store.get_user_by_email(email) else None)
+        or (None if len(password) >= 8 else "Use at least 8 characters for your password.") \
+        or (None if not confirm or password == confirm else "Passwords don't match.") \
+        or ("There's already an account with this email. Log in instead?" if store.get_user_by_email(email) else None)
     if error:
         flash(request, error, "error")
-        return back("/signup")
+        return back("/signup" + (f"?role={quote(role)}" if role else ""))
     uid = store.create_user(email, hash_password(password), name.strip())
-    analytics.event(request, "signup", uid)
+    if role:
+        store.save_user_settings(uid, {"roles": _clean_roles(role)})
+    analytics.event(request, "signup", uid, meta=role[:60] or None)
     request.session.clear()
     request.session["uid"] = uid
-    flash(request, "Account created. Review your search settings below.")
-    return back("/settings")
+    return back("/welcome")
+
+
+# ---------------------------------------------------------------- onboarding
+
+@app.get("/welcome")
+def welcome_page(request: Request, user=Depends(current_user)):
+    return render(request, "welcome.html", user, step=1, popular=POPULAR_ROLES)
+
+
+@app.post("/welcome")
+def welcome_save(request: Request, roles: str = Form(""), years_experience: float = Form(0),
+                 user=Depends(current_user)):
+    clean = _clean_roles(roles)
+    if not clean:
+        flash(request, "Add at least one role you're looking for.", "error")
+        return back("/welcome")
+    store.save_user_settings(user["id"], {"roles": clean, "years_experience": max(0.0, min(40.0, years_experience))})
+    analytics.event(request, "onboarding_roles", user["id"], meta=", ".join(clean)[:80])
+    return back("/welcome/2")
+
+
+@app.get("/welcome/2")
+def welcome_page_2(request: Request, user=Depends(current_user)):
+    if not store.user_settings(user)["roles"]:
+        return back("/welcome")
+    return render(request, "welcome.html", user, step=2, popular=POPULAR_ROLES)
+
+
+@app.post("/welcome/2")
+def welcome_finish(request: Request, run_hour: int = Form(19), include_abroad: bool = Form(False),
+                   name: str = Form(""), current_title: str = Form(""), experience_summary: str = Form(""),
+                   user=Depends(current_user)):
+    first_time = not store.user_settings(user)["onboarded"]
+    updates = {"run_hour": max(0, min(23, run_hour)), "include_abroad": include_abroad, "onboarded": True,
+               "current_title": current_title.strip()[:80], "experience_summary": experience_summary.strip()[:200]}
+    if name.strip():
+        updates["candidate_name"] = name.strip()[:80]
+        store.update_user(user["id"], name=name.strip()[:80])
+    store.save_user_settings(user["id"], updates)
+    analytics.event(request, "onboarding_done", user["id"])
+    if first_time:
+        # The first batch is the moment of value: start it now instead of waiting for the evening.
+        threading.Thread(target=run, kwargs={"user_ids": [user["id"]], "send_email": True, "wait": True},
+                         daemon=True).start()
+        analytics.event(request, "first_search_started", user["id"])
+        return back("/jobs?welcome=1")
+    flash(request, "Saved.")
+    return back("/jobs")
 
 
 @app.post("/logout")
@@ -246,12 +307,34 @@ def home(request: Request):
     uid = request.session.get("uid")
     if uid and store.get_user(uid):
         return back("/jobs")
-    return render(request, "landing.html", None, signup=signup_open(store.user_count()))
+    companies = [c for c in store.list_companies() if c["status"] == "active" and c["enabled"]]
+    with store.connect() as con:
+        delivered = con.execute("SELECT COUNT(*) FROM user_jobs WHERE emailed_at IS NOT NULL").fetchone()[0]
+    return render(request, "landing.html", None, signup=signup_open(store.user_count()), popular=POPULAR_ROLES,
+                  company_count=len(companies), company_names=[c["name"] for c in companies],
+                  intl_count=sum(c["region"] == "international" for c in companies), delivered=delivered)
+
+
+@app.get("/robots.txt")
+def robots():
+    private = ["/jobs", "/applied", "/companies", "/settings", "/account", "/admin", "/welcome", "/reports", "/e"]
+    lines = ["User-agent: *", "Allow: /", *(f"Disallow: {p}" for p in private), f"Sitemap: {SITE_URL}/sitemap.xml"]
+    return PlainTextResponse("\n".join(lines) + "\n")
+
+
+@app.get("/sitemap.xml")
+def sitemap():
+    urls = "".join(f"<url><loc>{SITE_URL}{p}</loc></url>" for p in ("/", "/signup", "/login"))
+    return Response('<?xml version="1.0" encoding="UTF-8"?>'
+                    f'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{urls}</urlset>',
+                    media_type="application/xml")
 
 
 @app.get("/jobs")
 def jobs_page(request: Request, user=Depends(current_user)):
     s = store.user_settings(user)
+    if not s["onboarded"]:
+        return back("/welcome")
     jobs = store.user_jobs(user["id"], applied=False)
     for j in jobs:
         ext = j["key"].split("|", 1)[-1]
@@ -259,8 +342,17 @@ def jobs_page(request: Request, user=Depends(current_user)):
             Job(j["company"], j["title"], j["url"] or "", ext_id="" if ext == j["url"] else ext), s)
         j["p"] = (j["priority"] or "P4")[:2]
     applied = store.user_jobs(user["id"], applied=True)
-    return render(request, "jobs.html", user, jobs=jobs, runs=store.recent_runs(user["id"], 5),
-                  fresh=sum(j["p"] == "P1" for j in jobs), applied_count=len(applied))
+    runs = store.recent_runs(user["id"], 5)
+    # Getting-started checklist, shown until every step is done.
+    checklist = [
+        ("Tell us what you're looking for", True),
+        ("Get your first batch of jobs", bool(jobs or applied or any(r["status"] != "running" for r in runs))),
+        ("Copy a referral message for a job", analytics.user_did(user["id"], "copy_referral")),
+        ("Mark a job as applied", bool(applied)),
+    ]
+    return render(request, "jobs.html", user, jobs=jobs, runs=runs, fresh=sum(j["p"] == "P1" for j in jobs),
+                  applied_count=len(applied), checklist=None if all(d for _, d in checklist) else checklist,
+                  welcome=request.query_params.get("welcome") == "1")
 
 
 @app.post("/jobs/{job_id}/applied")
@@ -530,11 +622,19 @@ def notifications_dismiss(request: Request, user=Depends(current_user)):
 
 @app.post("/e", status_code=204)
 def client_event(request: Request, kind: str = Form(...), meta: str = Form("")):
-    """Small events from the browser (copied a referral message, opened a job). Logged-in, same-site only."""
+    """Small events from the browser. Same-site only. Product events need a login; landing-page
+    events (CTA clicks, scroll depth…) are accepted from visitors too, within a daily cap."""
     uid = request.session.get("uid")
     origin = urlparse(request.headers.get("origin") or request.headers.get("referer") or "").netloc
-    if uid and kind in analytics.CLIENT_EVENTS and origin == request.url.netloc:
+    if origin != request.url.netloc:
+        return None
+    if uid and kind in analytics.CLIENT_EVENTS | analytics.ANON_EVENTS:
         analytics.event(request, kind, uid, meta=meta[:80] or None)
+    elif kind in analytics.ANON_EVENTS:
+        ua = request.headers.get("user-agent", "")
+        visitor = analytics.visitor_id(analytics.client_ip(request), ua)
+        if not analytics.is_bot(ua) and analytics.allow_anonymous(visitor):
+            analytics.record(kind, visitor=visitor, device=analytics.device(ua), meta=meta[:80].strip().lower() or None)
     return None
 
 

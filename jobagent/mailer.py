@@ -9,7 +9,7 @@ from email.message import EmailMessage
 from email.utils import formataddr
 from pathlib import Path
 
-from .config import APP_ENV, APP_NAME
+from .config import APP_ENV, APP_NAME, SITE_URL
 from .models import Job, SourceResult
 
 
@@ -35,12 +35,18 @@ def build_body(jobs: list[Job], results: list[SourceResult], roles: list[str], y
     if failed:
         items = "".join(f"<li>{html.escape(r.company)}: {html.escape(r.error[:150])}</li>" for r in failed)
         fail_html = f"<p style='color:#a33'><b>Sources that could not be checked today ({len(failed)}):</b></p><ul>{items}</ul>"
+    button = (f"<p style='margin:20px 0'><a href='{SITE_URL}/jobs?ref=email' style='background:#ea580c;color:#fff;"
+              "padding:11px 20px;border-radius:999px;text-decoration:none;font-weight:600'>Open your shortlist</a></p>")
     return (
-        f"<p>Roles: <b>{html.escape(', '.join(roles))}</b> &middot; Experience: <b>{years} yrs (±6 months)</b></p>"
-        f"<p><b>{len(jobs)}</b> new job(s) found today across {len(results)} company career sites. "
-        f"Full list with LinkedIn referral messages is attached.</p>"
-        + (f"<p>Top {len(top)}:</p>{table}" if top else "<p>No new matching roles today.</p>")
+        f"<p>Looking for: <b>{html.escape(', '.join(roles))}</b> &middot; {years:g} yrs experience (±6 months)</p>"
+        + (f"<p><b>{len(jobs)}</b> new job(s) for you today from {len(results)} companies' careers pages, freshest first. "
+           "The attached sheet has every job with a LinkedIn referral message ready to send.</p>"
+           if jobs else "<p>No new matching jobs today. We'll keep checking every day.</p>")
+        + button
+        + (f"<p>Top {len(top)}:</p>{table}" if top else "")
         + fail_html
+        + f"<p style='color:#78716c;font-size:12px;margin-top:24px'>Change roles, experience or the time this arrives in "
+          f"<a href='{SITE_URL}/settings?ref=email'>Settings</a>. You can turn off the daily email there any time.</p>"
     )
 
 
