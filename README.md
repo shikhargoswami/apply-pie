@@ -64,7 +64,12 @@ python -m jobagent run --no-email            # build reports only (nothing is ma
 python -m jobagent run                       # full run + email for every user
 python -m jobagent run --user me@x.com --only Meesho Adobe
 python -m jobagent testmail --to me@x.com    # check SMTP settings
+python -m jobagent cleanup                   # delete old reports/history, compact the database
 ```
+
+**Storage:** Excel reports are deleted as soon as they're emailed, and previews after 7 days. Search history is
+kept 90 days, and the database is compacted daily at 03:30 IST. The emailed-job history that prevents repeats is
+never trimmed.
 
 ## How it gets past blocked sites
 

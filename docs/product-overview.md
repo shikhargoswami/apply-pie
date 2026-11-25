@@ -9,7 +9,7 @@
 | **Product** | Apply Pie (web app + daily email agent) |
 | **Live** | Production: https://applypie.in · Test (dev): https://dev.applypie.in |
 | **Status** | Production runs the build from 3 Nov 2026 (dev/prod setup, before the rename). The rename, redesign, domain and international companies are live on dev and ship to production with the next `make deploy-prod`. |
-| **Code** | This repository (`jobagent/` Python package, `config/companies.yaml`, `deploy/`) |
+| **Code** | https://github.com/shikhargoswami/apply-pie (private): `jobagent/` Python package, `config/companies.yaml`, `deploy/` |
 | **Doc owner** | Product |
 | **Last updated** | 25 Nov 2026 |
 
@@ -484,7 +484,25 @@ admin removed are **not** brought back.
 | Full search time on the server | About 5–15 min. The 68 international companies alone take ~36 s; the JS-only sites are the slow part. |
 | Memory headroom during a search | ~280 MB free on the 1 GB VM |
 | Users | Designed for tens. Fetching happens once per hour for all due users. |
-| Data | One SQLite file; backups keep the newest 20 |
+| Data | One SQLite file (well under 1 MB today); gzip backups, newest 10 kept. See [Storage](#96-storage-and-housekeeping). |
+
+### 9.6 Storage and housekeeping
+
+The server has a small disk and runs unattended, so nothing is allowed to grow without limit:
+
+| What | Rule |
+|---|---|
+| **Excel reports** | Deleted **right after they're emailed**, since the inbox keeps the copy. Previews, and reports whose email failed, are kept **7 days** for download. |
+| **Search history** | Trimmed to **90 days** |
+| **Notifications** | Read ones removed after **30 days**, any after **90 days** |
+| **Database** | Compacted (`VACUUM`) after each clean-up |
+| **Emailed-job history** | **Never trimmed**: it's what guarantees a job is never sent twice |
+| **Database backups** | Taken before every production deploy; gzip-compressed, **newest 10** kept |
+| **Container logs** | Capped at 3 × 10 MB per container |
+| **System journal** | Capped at 200 MB |
+| **Docker images and build cache** | Old images, and build cache older than 7 days, removed on every deploy |
+
+The clean-up runs **daily at 03:30 IST** and on every start. Run it by hand with `python -m jobagent cleanup`.
 
 ---
 
@@ -516,10 +534,14 @@ flowchart LR
 - `make logs-prod` and `make logs-dev`: follow the logs.
 - `make backup`: on-demand database backup.
 - `make rollback TAG=…`: redeploy an earlier release.
+- `python -m jobagent cleanup`: run the storage clean-up now.
 
 **Quality:**
-- 59 automated tests and lint checks, run before every push and every deploy.
-- A CI workflow is ready for GitHub (lint, tests, Docker build). The repository isn't on GitHub yet.
+- 64 automated tests and lint checks, run before every push and every deploy.
+- GitHub Actions CI (lint, tests, Docker build) runs on every push to `main` and `dev` and on pull requests.
+
+**Code:** https://github.com/shikhargoswami/apply-pie (private). `main` = production, `dev` = integration,
+`feature/*` for work in progress.
 
 **Hosting:** Oracle Cloud Always Free (Mumbai), Docker Compose, Caddy with free Let's Encrypt certificates.
 Domain `applypie.in` (GoDaddy DNS; `www` and the old `sslip.io` addresses redirect).
@@ -567,7 +589,6 @@ Domain `applypie.in` (GoDaddy DNS; `www` and the old `sslip.io` addresses redire
 | Open sign-up | Abuse of the email feature (no verification yet) | Email verification and rate limits are the top roadmap item |
 | Single server | One VM, no off-site backups, Ubuntu 20.04 out of support | Off-site backups, uptime monitoring, OS upgrade |
 | Idle reclaim | Oracle can reclaim idle Always Free VMs | Daily activity; upgrading to Pay-As-You-Go (still free) removes the risk |
-| Small bug | Clearing "Send report to" in Settings skips the email instead of falling back to the login email | Fix: fall back to the login email |
 
 ---
 
@@ -576,22 +597,22 @@ Domain `applypie.in` (GoDaddy DNS; `www` and the old `sslip.io` addresses redire
 **Now: trust and safety** (before promoting the site)
 1. Email verification at sign-up, plus "forgot password".
 2. CSRF protection, login rate limiting, and a cap on test emails.
-3. Fall back to the login email when "Send report to" is blank.
 
 **Next: reliability**
-4. Nightly off-site database backups (Oracle Object Storage) and tested restores.
-5. Uptime monitoring on `/healthz`, error reporting, and an alert when the 7 PM run fails.
-6. Move searches into a separate worker so the site stays fast during searches.
-7. Put the code on GitHub with CI; auto-deploy dev; production deploys need approval.
-8. Versioned database migrations.
+3. Nightly off-site database backups (Oracle Object Storage) and tested restores.
+4. Uptime monitoring on `/healthz`, error reporting, and an alert when the 7 PM run fails.
+5. Move searches into a separate worker so the site stays fast during searches.
+6. Auto-deploy dev from GitHub; production deploys need approval. Protect `main`: CI is in place, but branch
+   protection on a private repo needs GitHub Pro.
+7. Versioned database migrations.
 
 **Later: product**
-9. Country and city preferences for abroad jobs (e.g. "only Singapore, Netherlands").
-10. Resume upload, with referral messages tailored to each job.
-11. Insights: applications per week, response rate, funnel by status.
-12. Per-user company lists (follow or mute companies).
-13. Bigger server to add browser-heavy companies (Booking.com, Zalando…).
-14. Upgrade the server OS, and move to an Ampere VM if capacity frees up.
+8. Country and city preferences for abroad jobs (e.g. "only Singapore, Netherlands").
+9. Resume upload, with referral messages tailored to each job.
+10. Insights: applications per week, response rate, funnel by status.
+11. Per-user company lists (follow or mute companies).
+12. Bigger server to add browser-heavy companies (Booking.com, Zalando…).
+13. Upgrade the server OS, and move to an Ampere VM if capacity frees up.
 
 ---
 
@@ -605,6 +626,7 @@ Domain `applypie.in` (GoDaddy DNS; `www` and the old `sslip.io` addresses redire
 | 22 Nov 2026 | applypie.in | Own domain; old addresses redirect |
 | 22 Nov 2026 | UI refresh | Landing page, modern light/dark design, stats, filters, one-click referral copy, mobile tab bar |
 | 25 Nov 2026 | International | 68 companies abroad; relocation-only rule; ✈ tags, Abroad filter, settings switch |
+| 25 Nov 2026 | Storage + GitHub | Emailed reports deleted, daily housekeeping, capped logs, compressed backups; blank-recipient fix; code on GitHub with CI |
 
 ---
 
