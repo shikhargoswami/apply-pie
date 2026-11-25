@@ -9,7 +9,7 @@
 |---|---|
 | **Product** | Apply Pie: web app + daily email agent. Free during beta. |
 | **Live** | Production: https://applypie.in · Test (dev): https://dev.applypie.in |
-| **Status** | Production and dev both run release `v2026.11.25.1434` (rename, redesign, applypie.in, 68 international companies, storage housekeeping). |
+| **Status** | Production and dev both run release `v2026.11.25.1555`: any-role product, landing page, onboarding, admin dashboard with growth analytics. |
 | **Code** | https://github.com/shikhargoswami/apply-pie (private): `jobagent/` Python package, `config/companies.yaml`, `deploy/` |
 | **Doc owner** | Product |
 | **Last updated** | 25 Nov 2026 |
