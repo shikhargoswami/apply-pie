@@ -195,13 +195,28 @@ flowchart LR
 - A **getting-started checklist** on Jobs (choose roles → first batch → copy a referral → mark applied) stays
   until every step is done.
 
-### 6.3 Daily job email
-- An Excel sheet with two tabs: **New Jobs** and **Source Status** (companies that couldn't be read today).
-- New Jobs columns: Priority, Job Role, Company, Job Link, Posted Date, Experience Required, Location, Relocation,
-  LinkedIn Referral Message. Sorted freshest first; P1 and P2 rows highlighted.
-- The email body shows the top 15 jobs and an **"Open your shortlist"** button, plus a footer link to change
-  roles or switch the email off. Both links carry `?ref=email`, so email-driven visits are measured.
-- Subject: `[Apply Pie] 5 new Software Engineer roles – 25 Nov 2026 (2 fresh)`.
+### 6.3 Emails
+All emails share one design (`jobagent/templates/email/`) that matches the website: warm neutral background,
+a white card, the Apply Pie logo, one orange pill button, and the same tags as the site. They're built as
+email-safe tables with inline styles, declared light-only (email apps' automatic dark modes vary), and each has a
+plain-text version.
+
+**Daily shortlist**
+- **Subject:** `6 new Software Engineer jobs · 2 posted today`, with no `[Apply Pie]` prefix since the sender
+  name already says it (`[DEV]` is added on the test site). A hidden **preview line** names the top jobs, so the
+  inbox snippet is useful.
+- **Body:** "N new jobs for you, M posted today"; three stat tiles (new, posted in 24h, abroad + relocation);
+  an **Open your shortlist** button; up to 10 **job cards** (company avatar, title, company · location, tags
+  for freshness, relocation, experience and age, and a "View →" link); "+N more"; and a nudge to ask for a
+  referral while the post is fresh.
+- **Attachment:** the Excel sheet (New Jobs + Source Status) with every job and its referral message.
+- **Footer:** why you're getting it (your roles and time), Settings, a one-click "Turn off daily email" link and
+  Privacy. Site links carry `?ref=email`, so email-driven visits are measured.
+- **No empty emails:** if there's nothing new, no email is sent, except the very first one, which says "No
+  matches yet, and we're on it" and suggests how to get more matches.
+
+**Notices** (company added or needs confirmation, test email) use the same layout with a short headline, one
+sentence and one button.
 
 ### 6.4 Website tabs
 

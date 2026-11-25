@@ -127,7 +127,7 @@ def test_first_email_event_once_and_tracked_links(db, monkeypatch):
     from jobagent.auth import hash_password
     bodies = []
     monkeypatch.setattr(pipeline, "mail_configured", lambda: True)
-    monkeypatch.setattr(pipeline, "send_report", lambda to, subj, body, path: bodies.append(body))
+    monkeypatch.setattr(pipeline, "send_report", lambda to, subj, body, path, text="": bodies.append(body))
     uid = db.create_user("e@example.com", hash_password("secret123"), "E")
     db.save_user_settings(uid, {"roles": ["Software Engineer"], "onboarded": True})
     user = db.get_user(uid)
@@ -137,7 +137,8 @@ def test_first_email_event_once_and_tracked_links(db, monkeypatch):
     pipeline.deliver(user, [SourceResult("Acme", "greenhouse", [])], send_email=True, mark_seen=None)
     assert len(_events(db, "first_email")) == 1
     assert f"{SITE_URL}/jobs?ref=email" in bodies[0] and f"{SITE_URL}/settings?ref=email" in bodies[0]
-    assert "No new matching jobs today" in bodies[1]
+    assert len(bodies) == 1                                 # no empty daily email after the first one
+    assert db.recent_runs(uid)[0]["message"] == "No new jobs, so no email was sent."
 
 
 # ------------------------------------------------------------------ role-agnostic matching and messages

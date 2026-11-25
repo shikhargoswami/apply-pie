@@ -7,7 +7,6 @@ import re
 import threading
 import time
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import quote, urlparse
 
@@ -24,7 +23,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import analytics, housekeeping, persist, store
+from . import analytics, emails, fmt, housekeeping, persist, store
 from .auth import gate_limiter, hash_password, login_limiter, session_secret, signup_open, verify_password
 from .config import (APP_ENV, APP_NAME, APP_VERSION, POPULAR_ROLES, REPORTS_DIR, SITE_URL, access_codes,
                      private_mode)
@@ -42,33 +41,8 @@ scheduler = BackgroundScheduler(timezone="Asia/Kolkata")
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
-def _ago(value: str | None) -> str:
-    """'3h ago' / '2d ago' / '12 Nov' for an ISO timestamp or date."""
-    if not value:
-        return ""
-    try:
-        dt = datetime.fromisoformat(value)
-    except ValueError:
-        return value[:10]
-    if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
-    secs = (datetime.now(timezone.utc) - dt).total_seconds()
-    if secs < 3600:
-        return "just now"
-    if secs < 86400:
-        return f"{int(secs // 3600)}h ago"
-    if secs < 30 * 86400:
-        return f"{int(secs // 86400)}d ago"
-    return f"{dt:%d %b}"
-
-
-def _hue(name: str | None) -> int:
-    """A stable colour for a company's avatar."""
-    return sum(map(ord, name or "")) * 47 % 360
-
-
-templates.env.filters["ago"] = _ago
-templates.env.filters["hue"] = _hue
+templates.env.filters["ago"] = fmt.ago
+templates.env.filters["hue"] = fmt.hue
 
 
 def keep_awake() -> None:
@@ -116,7 +90,8 @@ app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 # ---------------------------------------------------------------- private beta gate
 # Registered before SessionMiddleware so it runs inside it and can read the session.
 GATE_OPEN = {"/gate", "/login", "/logout", "/privacy", "/healthz", "/robots.txt", "/favicon.ico"}
-GATE_STATIC = {"/static/app.css", "/static/app.js", "/static/theme.js", "/static/logo.svg"}
+GATE_STATIC = {"/static/app.css", "/static/app.js", "/static/theme.js", "/static/logo.svg",
+               "/static/logo-email.png"}  # emails show the logo to people who aren't signed in
 
 
 def _safe_next(path: str | None) -> str:
@@ -250,11 +225,14 @@ def render(request: Request, name: str, user: dict | None, **ctx):
     return templates.TemplateResponse(request, name, {**base, **ctx})
 
 
-def email_user(user: dict, subject: str, body: str) -> None:
+def email_user(user: dict, subject: str, message: str, *, eyebrow: str = APP_NAME, cta_label: str = "",
+               cta_path: str = "/jobs?ref=email") -> None:
+    """A one-off email in the shared design (company added, needs confirmation…)."""
     to = store.user_settings(user).get("email_to") or user["email"]
     if mail_configured():
         try:
-            send_report(to, subject, body, None)
+            body_html, body_text = emails.notice(subject, message, eyebrow=eyebrow, cta_label=cta_label, cta_path=cta_path)
+            send_report(to, subject, body_html, None, body_text)
         except Exception as e:
             log.warning("notification email failed: %s", e)
 
@@ -557,7 +535,8 @@ def _verify_in_background(cid: int, uid: int) -> None:
                              checked_at=store.now_iso())
         note = f"{company['name']}: please confirm which job board is correct on the Companies tab."
         store.notify(uid, note, "warn")
-        email_user(user, f"[{APP_NAME}] Confirm {company['name']}", f"<p>{note}</p>")
+        email_user(user, f"Which {company['name']} is the right one?", note, eyebrow="Companies",
+                   cta_label="Confirm on Companies", cta_path="/companies?ref=email")
         return
     if r and r.ok:
         extra = _matching_note(r.matching, company["region"])
@@ -570,7 +549,10 @@ def _verify_in_background(cid: int, uid: int) -> None:
         store.update_company(cid, status="failed", message=msg, checked_at=store.now_iso())
         note = f"{company['name']} could NOT be added: {msg}"
         store.notify(uid, note, "error")
-    email_user(user, f"[{APP_NAME}] {company['name']}: {'added' if r and r.ok else 'not added'}", f"<p>{note}</p>")
+    ok = bool(r and r.ok)
+    email_user(user, f"{company['name']} {'is now in your daily search' if ok else 'could not be added'}", note,
+               eyebrow="Companies", cta_label="Open Companies" if ok else "Try another link",
+               cta_path="/companies?ref=email")
 
 
 def _matching_note(n: int | None, region: str | None) -> str:
@@ -748,7 +730,10 @@ def account_delete(request: Request, password: str = Form(...), user=Depends(cur
 def account_testmail(request: Request, user=Depends(current_user)):
     to = store.user_settings(user).get("email_to") or user["email"]
     try:
-        send_report(to, f"[{APP_NAME}] Test email", "<p>Email sending works. Daily reports will arrive here.</p>", None)
+        body_html, body_text = emails.notice(
+            "Email is working", "This is a test from Apply Pie. Your daily shortlist will arrive at this address.",
+            eyebrow="Test email", cta_label="Open your shortlist")
+        send_report(to, "Test email: it works", body_html, None, body_text)
         flash(request, f"Test email sent to {to}.")
     except Exception as e:
         flash(request, f"Email failed: {type(e).__name__}: {e}. If SMTP is blocked here, set BREVO_API_KEY.", "error")
