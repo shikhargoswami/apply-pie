@@ -3,7 +3,7 @@
 <section class="hero">
   <span class="eyebrow"><svg class="i"><use href="#i-sparkles"/></svg>New jobs every evening at 7 PM</span>
   <h1>Job hunting, <em>easy as pie.</em></h1>
-  <p class="lead">{{ app_name }} checks the official careers sites of 50+ top companies every day, keeps only the roles that fit your
+  <p class="lead">{{ app_name }} checks the official careers sites of 110+ companies in India and abroad every day, keeps only the roles that fit your
     experience, and emails you the fresh ones, with a referral message ready to send.</p>
   <div class="row">
     {% if signup %}<a class="btn lg" href="/signup">Create a free account</a>{% endif %}
@@ -31,6 +31,7 @@
   {% for icon, title, text in [
       ("shield", "Official sites only", "Straight from company careers pages and their hiring platforms. No reposts, no stale listings."),
       ("zap", "Freshest first", "Jobs posted in the last 24 hours go to the top, so you can apply before the rush."),
+      ("plane", "Abroad, with relocation", "Agoda, Delivery Hero, Monzo and 60+ more: jobs abroad only when they offer relocation or a visa."),
       ("account", "Fits your experience", "Only roles within ±6 months of your experience, and never the same job twice."),
       ("message", "Referral in one click", "Every job comes with a LinkedIn referral message written for you, ready to copy.")] %}
   <div class="card feature"><div class="ic"><svg class="i i-lg"><use href="#i-{{ icon }}"/></svg></div><h3>{{ title }}</h3><p>{{ text }}</p></div>

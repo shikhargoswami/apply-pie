@@ -17,7 +17,7 @@ from .matching import build_title_matcher, experience_matches, format_experience
 from .models import Job, SourceResult
 from .config import APP_NAME
 from .report import IST, referral_message, report_name, write_excel
-from .sources import ADAPTERS, Ctx
+from .sources import ADAPTERS, Ctx, apply_region, ctx_for
 
 log = logging.getLogger(__name__)
 _run_lock = threading.Lock()
@@ -26,7 +26,7 @@ _run_lock = threading.Lock()
 def fetch_company(c: dict, ctx: Ctx) -> SourceResult:
     res = SourceResult(c["name"], c["ats"])
     try:
-        res.jobs = ADAPTERS[c["ats"]](c, ctx)
+        res.jobs = apply_region(c, ADAPTERS[c["ats"]](c, ctx_for(c, ctx)))
     except Exception as e:  # one broken site must never kill the whole run
         log.warning("%s (%s) failed: %s", c["name"], c["ats"], e)
         res.error = f"{type(e).__name__}: {e}"[:300]
@@ -64,6 +64,8 @@ def select_jobs(results: list[SourceResult], s: dict, seen: set[str]) -> list[Jo
     for r in results:
         for src in r.jobs:
             if src.key in seen or src.key in picked or not title_ok(src.title):
+                continue
+            if src.relocation and not s.get("include_abroad", True):
                 continue
             if src.posted_at and (now - src.posted_at).days > int(s["max_age_days"]):
                 continue

@@ -19,6 +19,7 @@ class Job:
     exp_text: str = ""
     priority: str = ""
     referral_message: str = ""
+    relocation: bool = False  # outside India, and the posting offers relocation / visa sponsorship
 
     @property
     def key(self) -> str:

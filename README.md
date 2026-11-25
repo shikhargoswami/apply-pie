@@ -11,6 +11,10 @@ keeps only **new** jobs that match your role and experience (nothing already sen
 - **Priority**: P1 = posted < 24h, P2 = 24–48h, P3 = older, P4 = date not shown. The sheet is sorted with the freshest jobs on top.
 - **Experience filter**: your experience must be within **±6 months** of what the job asks for.
   For "2–4 yrs" a 3-year candidate matches. For "3+ yrs" or "minimum 3 yrs" you match only between 2.5 and 3.5 years.
+- **International jobs (relocation only)**: 68 companies abroad that hire from India (Agoda, Delivery Hero, Monzo,
+  N26, Trivago, PayPay…) are marked `region: international`. Their jobs outside India are included only when the
+  posting offers relocation support or visa sponsorship. "Must be willing to relocate" at your own cost doesn't
+  count, nor does "must already have the right to work". These jobs get a ✈ Relocation tag; turn them off in Settings.
 - **LinkedIn message**: a short referral request with a one-line overview of your experience. The template is editable.
 - A **Source Status** sheet, and the email, list any company site that couldn't be checked that day.
 

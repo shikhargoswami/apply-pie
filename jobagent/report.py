@@ -43,8 +43,8 @@ def write_excel(jobs: list[Job], results: list[SourceResult], path: Path) -> Pat
     ws = wb.active
     ws.title = "New Jobs"
     headers = ["Priority", "Job Role", "Company", "Job Link", "Posted Date", "Experience Required",
-               "Location", "LinkedIn Referral Message"]
-    widths = [20, 45, 18, 50, 14, 20, 28, 90]
+               "Location", "Relocation", "LinkedIn Referral Message"]
+    widths = [20, 45, 18, 50, 14, 20, 28, 22, 90]
     ws.append(headers)
     for i, w in enumerate(widths, 1):
         ws.column_dimensions[get_column_letter(i)].width = w
@@ -53,12 +53,13 @@ def write_excel(jobs: list[Job], results: list[SourceResult], path: Path) -> Pat
 
     for j in jobs:
         posted = j.posted_at.astimezone(IST).strftime("%d-%b-%Y") if j.posted_at else "Unknown"
-        ws.append([j.priority, j.title, j.company, j.url, posted, j.exp_text, j.location, j.referral_message])
+        ws.append([j.priority, j.title, j.company, j.url, posted, j.exp_text, j.location,
+                   "Abroad - relocation offered" if j.relocation else "", j.referral_message])
         row = ws.max_row
         link = ws.cell(row, 4)
         link.hyperlink = j.url
         link.font = Font(color="0563C1", underline="single")
-        ws.cell(row, 8).alignment = Alignment(wrap_text=True, vertical="top")
+        ws.cell(row, 9).alignment = Alignment(wrap_text=True, vertical="top")
         fill = PRIORITY_FILL.get(j.priority)
         if fill:
             for col in range(1, 4):

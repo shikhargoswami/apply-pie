@@ -295,7 +295,8 @@ def _verify_in_background(cid: int, uid: int) -> None:
     company, user = store.get_company(cid), store.get_user(uid)
     s = store.user_settings(user)
     try:
-        r = verify_company(company["name"], company["input_url"], s["roles"], s["exclude_title_keywords"])
+        r = verify_company(company["name"], company["input_url"], s["roles"], s["exclude_title_keywords"],
+                           region=company["region"] or "india")
     except Exception as e:
         log.exception("verification crashed")
         r = None
@@ -308,8 +309,7 @@ def _verify_in_background(cid: int, uid: int) -> None:
         email_user(user, f"[{APP_NAME}] Confirm {company['name']}", f"<p>{note}</p>")
         return
     if r and r.ok:
-        extra = (f" {r.matching}{'+' if r.matching == 20 else ''} current India job(s) match your roles."
-                 if r.matching is not None else "")
+        extra = _matching_note(r.matching, company["region"])
         store.update_company(cid, status="active", ats=r.config["ats"], config=r.config,
                              message=r.message + extra, checked_at=store.now_iso(), options=None)
         note = f"{company['name']} verified and added. It will be included from the next search.{extra}"
@@ -322,6 +322,13 @@ def _verify_in_background(cid: int, uid: int) -> None:
     email_user(user, f"[{APP_NAME}] {company['name']}: {'added' if r and r.ok else 'not added'}", f"<p>{note}</p>")
 
 
+def _matching_note(n: int | None, region: str | None) -> str:
+    if n is None:
+        return ""
+    where = "in India or abroad with relocation" if region == "international" else "in India"
+    return f" {n}{'+' if n == 20 else ''} current job(s) {where} match your roles."
+
+
 @app.get("/companies")
 def companies_page(request: Request, user=Depends(current_user)):
     companies = store.list_companies()
@@ -330,7 +337,8 @@ def companies_page(request: Request, user=Depends(current_user)):
 
 
 @app.post("/companies/add")
-def companies_add(request: Request, name: str = Form(...), url: str = Form(""), user=Depends(current_user)):
+def companies_add(request: Request, name: str = Form(...), url: str = Form(""), international: bool = Form(False),
+                  user=Depends(current_user)):
     name, url = name.strip(), url.strip()
     if url and not url.startswith(("http://", "https://")):
         url = "https://" + url
@@ -340,7 +348,7 @@ def companies_add(request: Request, name: str = Form(...), url: str = Form(""), 
         return back("/companies")
     if existing:
         store.delete_company(existing["id"])  # replace a failed attempt
-    cid = store.add_pending_company(name, url, user["id"])
+    cid = store.add_pending_company(name, url, user["id"], "international" if international else "india")
     threading.Thread(target=_verify_in_background, args=(cid, user["id"]), daemon=True).start()
     flash(request, f"Checking {name}'s careers site. You'll be notified here and by email; it joins the "
                    "search only once jobs can be pulled.")
@@ -362,8 +370,8 @@ def companies_confirm(cid: int, request: Request, option: int = Form(...), user=
         raise HTTPException(400)
     cfg = c["options"][option]["config"]
     s = store.user_settings(user)
-    n = count_matching(cfg, s["roles"], s["exclude_title_keywords"])
-    extra = f" {n}{'+' if n == 20 else ''} current India job(s) match your roles." if n is not None else ""
+    n = count_matching({**cfg, "region": c["region"]}, s["roles"], s["exclude_title_keywords"])
+    extra = _matching_note(n, c["region"])
     store.update_company(cid, status="active", ats=cfg["ats"], config=cfg, options=None,
                          message=f"Confirmed: {describe(cfg)}.{extra}", checked_at=store.now_iso())
     store.notify(user["id"], f"{c['name']} added. It will be included from the next search.{extra}", "ok")
@@ -413,7 +421,7 @@ def update_settings(
     candidate_name: str = Form(""), current_title: str = Form(""), experience_summary: str = Form(""),
     message_template: str = Form(...), max_age_days: int = Form(30), tolerance_months: int = Form(6),
     run_hour: int = Form(19), include_unknown_experience: bool = Form(False), daily_email: bool = Form(False),
-    user=Depends(current_user),
+    include_abroad: bool = Form(False), user=Depends(current_user),
 ):
     store.save_user_settings(user["id"], {
         "roles": [r.strip() for r in roles.split(",") if r.strip()],
@@ -422,7 +430,7 @@ def update_settings(
         "experience_summary": experience_summary.strip(), "message_template": message_template.strip(),
         "max_age_days": max_age_days, "tolerance_months": tolerance_months,
         "run_hour": max(0, min(23, run_hour)), "include_unknown_experience": include_unknown_experience,
-        "daily_email": daily_email,
+        "daily_email": daily_email, "include_abroad": include_abroad,
     })
     flash(request, "Settings saved.")
     return back("/settings")

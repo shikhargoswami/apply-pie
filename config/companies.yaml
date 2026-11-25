@@ -1,4 +1,5 @@
-# Top 50 companies hiring Business Analysts / Product Managers in India.
+# Top 50 companies hiring Business Analysts / Product Managers in India, then international
+# companies that hire from India and support relocation (region: international).
 # Each entry points at the API behind the company's OFFICIAL careers page.
 # ats: greenhouse | lever | smartrecruiters | workday | oracle | amazon | atlassian | browser
 # Set `enabled: false` to skip a company. Run `python -m jobagent check` to test every entry.
@@ -60,3 +61,84 @@ companies:
   - {name: Mindtickle, ats: lever, slug: mindtickle}
   - {name: FamPay, ats: lever, slug: fampay}
   - {name: Porter, ats: lever, slug: porter}
+
+  # ======================================================================
+  # International (68): companies abroad that hire from India. `region: international` means
+  # jobs outside India are included ONLY when the posting offers relocation support or visa
+  # sponsorship ("must be willing to relocate" at your own cost does not count).
+  # ======================================================================
+  # ---- Southeast & East Asia, Australia
+  - {name: Agoda, ats: greenhouse, slug: agoda, region: international}
+  - {name: Grab, ats: smartrecruiters, slug: Grab, region: international}
+  - {name: Ninja Van, ats: lever, slug: ninjavan, region: international}
+  - {name: Xendit, ats: greenhouse, slug: xendit, region: international}
+  - {name: Nium, ats: lever, slug: nium, region: international}
+  - {name: Thunes, ats: greenhouse, slug: thunes, region: international}
+  - {name: Lalamove, ats: lever, slug: lalamove, region: international}
+  - {name: Airwallex, ats: ashby, slug: airwallex, region: international}
+  - {name: PayPay, ats: greenhouse, slug: paypay, region: international}
+  - {name: Woven by Toyota, ats: lever, slug: woven-by-toyota, region: international}
+  - {name: Canva, ats: smartrecruiters, slug: Canva, region: international}
+  # ---- Middle East
+  - {name: Careem, ats: greenhouse, slug: careem, region: international}
+  - {name: Tamara, ats: greenhouse, slug: tamara, region: international}
+  # ---- Germany, Austria, Switzerland
+  - {name: Delivery Hero, ats: smartrecruiters, slug: DeliveryHero, region: international}
+  - {name: HelloFresh, ats: greenhouse, slug: hellofresh, region: international}
+  - {name: N26, ats: greenhouse, slug: n26, region: international}
+  - {name: Trade Republic, ats: greenhouse, slug: traderepublicbank, region: international}
+  - {name: Raisin, ats: greenhouse, slug: raisin, region: international}
+  - {name: Scalable Capital, ats: smartrecruiters, slug: ScalableGmbH, region: international}
+  - {name: Trivago, ats: greenhouse, slug: trivago, region: international}
+  - {name: Celonis, ats: greenhouse, slug: celonis, region: international}
+  - {name: GetYourGuide, ats: ashby, slug: getyourguide, region: international}
+  - {name: Babbel, ats: ashby, slug: babbel, region: international}
+  - {name: Contentful, ats: greenhouse, slug: contentful, region: international}
+  - {name: Solaris, ats: greenhouse, slug: solarisbank, region: international}
+  - {name: FREENOW, ats: greenhouse, slug: freenow, region: international}
+  - {name: Flix, ats: greenhouse, slug: flix, region: international}
+  - {name: Enpal, ats: ashby, slug: enpal, region: international}
+  - {name: Bitpanda, ats: greenhouse, slug: bitpanda, region: international}
+  # ---- Netherlands, Belgium
+  - {name: Adyen, ats: greenhouse, slug: adyen, region: international}
+  - {name: Mollie, ats: ashby, slug: mollie, region: international}
+  - {name: Miro, ats: greenhouse, slug: realtimeboardglobal, region: international}
+  - {name: Catawiki, ats: greenhouse, slug: catawiki, region: international}
+  - {name: Flow Traders, ats: greenhouse, slug: flowtraders, region: international}
+  - {name: IMC Trading, ats: greenhouse, slug: imc, region: international}
+  - {name: Bitvavo, ats: ashby, slug: bitvavo, region: international}
+  - {name: Nebius, ats: greenhouse, slug: nebius, region: international}
+  - {name: JetBrains, ats: greenhouse, slug: jetbrains, region: international}
+  # ---- UK & Ireland
+  - {name: Monzo, ats: greenhouse, slug: monzo, region: international}
+  - {name: Deliveroo, ats: greenhouse, slug: deliveroo, region: international}
+  - {name: Intercom, ats: greenhouse, slug: intercom, region: international}
+  - {name: GoCardless, ats: greenhouse, slug: gocardless, region: international}
+  - {name: Tide, ats: greenhouse, slug: tide, region: international}
+  - {name: Ebury, ats: greenhouse, slug: ebury, region: international}
+  - {name: Trustpilot, ats: greenhouse, slug: trustpilot, region: international}
+  - {name: Pinterest, ats: greenhouse, slug: pinterest, region: international}
+  # ---- France, Spain, Nordics, Baltics, Czechia
+  - {name: Doctolib, ats: ashby, slug: doctolib, region: international}
+  - {name: Alan, ats: ashby, slug: alan, region: international}
+  - {name: Qonto, ats: ashby, slug: qonto, region: international}
+  - {name: BlaBlaCar, ats: lever, slug: blablacar, region: international}
+  - {name: Pigment, ats: lever, slug: pigment, region: international}
+  - {name: Mirakl, ats: greenhouse, slug: mirakl, region: international}
+  - {name: Contentsquare, ats: lever, slug: contentsquare, region: international}
+  - {name: Datadog, ats: greenhouse, slug: datadog, region: international}
+  - {name: Dataiku, ats: greenhouse, slug: dataiku, region: international}
+  - {name: SumUp, ats: greenhouse, slug: sumup, region: international}
+  - {name: Cabify, ats: greenhouse, slug: cabify, region: international}
+  - {name: Affirm, ats: greenhouse, slug: affirm, region: international}
+  - {name: Spotify, ats: lever, slug: spotify, region: international}
+  - {name: Wolt, ats: greenhouse, slug: wolt, region: international}
+  - {name: Pleo, ats: ashby, slug: pleo, region: international}
+  - {name: Veriff, ats: greenhouse, slug: veriff, region: international}
+  - {name: Payhawk, ats: greenhouse, slug: payhawkio, region: international}
+  - {name: Mews, ats: greenhouse, slug: mewssystems, region: international}
+  # ---- Americas & global
+  - {name: Reddit, ats: greenhouse, slug: reddit, region: international}
+  - {name: Elastic, ats: greenhouse, slug: elastic, region: international}
+  - {name: Wealthsimple, ats: ashby, slug: wealthsimple, region: international}
+  - {name: Cohere, ats: ashby, slug: cohere, region: international}

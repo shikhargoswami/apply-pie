@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS user_jobs (
     posted_at TEXT, experience TEXT, priority TEXT,
     first_seen TEXT, emailed_at TEXT,
     applied_at TEXT, app_status TEXT, notes TEXT, source TEXT DEFAULT 'agent',
+    relocation INTEGER DEFAULT 0,
     UNIQUE (user_id, key)
 );
 CREATE TABLE IF NOT EXISTS companies (
@@ -32,13 +33,17 @@ CREATE TABLE IF NOT EXISTS companies (
     status TEXT NOT NULL,          -- active | checking | needs_confirmation | failed
     enabled INTEGER DEFAULT 1, origin TEXT, added_by INTEGER, input_url TEXT,
     created_at TEXT, checked_at TEXT, message TEXT, options TEXT,
-    last_found INTEGER, last_error TEXT
+    last_found INTEGER, last_error TEXT,
+    region TEXT DEFAULT 'india'    -- india | international (jobs abroad kept only with relocation)
 );
 CREATE TABLE IF NOT EXISTS runs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     started_at TEXT, finished_at TEXT, status TEXT,
     new_jobs INTEGER, report TEXT, sources TEXT, message TEXT, user_id INTEGER
 );
+-- Built-in companies already added once, so a later release adds new ones without
+-- bringing back built-ins an admin removed.
+CREATE TABLE IF NOT EXISTS seeded_companies (name TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS notifications (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER, created_at TEXT, level TEXT, message TEXT, read INTEGER DEFAULT 0
@@ -64,18 +69,31 @@ def connect():
         con.close()
 
 
+def _add_column(con, table: str, column: str, decl: str) -> None:
+    if column not in {r["name"] for r in con.execute(f"PRAGMA table_info({table})")}:
+        con.execute(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")
+
+
 def init_db() -> None:
     with connect() as con:
         con.executescript(SCHEMA)
-        cols = {r["name"] for r in con.execute("PRAGMA table_info(runs)")}
-        if "user_id" not in cols:  # databases created before accounts existed
-            con.execute("ALTER TABLE runs ADD COLUMN user_id INTEGER")
-        if con.execute("SELECT COUNT(*) FROM companies").fetchone()[0] == 0:
-            ts = now_iso()
-            con.executemany(
-                "INSERT INTO companies (name, ats, config, status, origin, created_at, checked_at, message) "
-                "VALUES (?,?,?, 'active', 'builtin', ?, ?, 'Built-in source')",
-                [(c["name"], c["ats"], json.dumps(c), ts, ts) for c in load_seed_companies()])
+        _add_column(con, "runs", "user_id", "INTEGER")  # databases created before accounts existed
+        _add_column(con, "user_jobs", "relocation", "INTEGER DEFAULT 0")
+        _add_column(con, "companies", "region", "TEXT DEFAULT 'india'")
+        seeds = load_seed_companies()
+        if not con.execute("SELECT 1 FROM seeded_companies LIMIT 1").fetchone():
+            # First start on this schema: everything already in the table counts as seeded.
+            con.executemany("INSERT OR IGNORE INTO seeded_companies VALUES (?)",
+                            [(r["name"],) for r in con.execute("SELECT name FROM companies WHERE origin='builtin'")])
+        done = {r["name"] for r in con.execute("SELECT name FROM seeded_companies")}
+        taken = {r["name"].lower() for r in con.execute("SELECT name FROM companies")}
+        new = [c for c in seeds if c["name"] not in done and c["name"].lower() not in taken]
+        ts = now_iso()
+        con.executemany(
+            "INSERT INTO companies (name, ats, config, status, origin, created_at, checked_at, message, region) "
+            "VALUES (?,?,?, 'active', 'builtin', ?, ?, 'Built-in source', ?)",
+            [(c["name"], c["ats"], json.dumps(c), ts, ts, c.get("region", "india")) for c in new])
+        con.executemany("INSERT OR IGNORE INTO seeded_companies VALUES (?)", [(c["name"],) for c in seeds])
 
 
 def _row(r) -> dict | None:
@@ -164,10 +182,10 @@ def mark_sent(uid: int, jobs: list[Job], emailed: bool) -> None:
     with connect() as con:
         con.executemany(
             "INSERT OR IGNORE INTO user_jobs (user_id, key, company, title, url, location, posted_at, experience, "
-            "priority, first_seen, emailed_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            "priority, first_seen, emailed_at, relocation) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
             [(uid, j.key, j.company, j.title, j.url, j.location,
               j.posted_at.isoformat() if j.posted_at else None, j.exp_text, j.priority,
-              ts, ts if emailed else None) for j in jobs])
+              ts, ts if emailed else None, int(j.relocation)) for j in jobs])
 
 
 def user_jobs(uid: int, applied: bool | None = None, limit: int = 500) -> list[dict]:
@@ -241,16 +259,16 @@ def find_company_by_name(name: str) -> dict | None:
 def pipeline_companies() -> list[dict]:
     """Only verified, enabled companies are searched."""
     with connect() as con:
-        return [json.loads(r["config"]) for r in con.execute(
-            "SELECT config FROM companies WHERE status='active' AND enabled=1 ORDER BY id")]
+        return [{**json.loads(r["config"]), "region": r["region"] or "india"} for r in con.execute(
+            "SELECT config, region FROM companies WHERE status='active' AND enabled=1 ORDER BY id")]
 
 
-def add_pending_company(name: str, url: str, uid: int) -> int:
+def add_pending_company(name: str, url: str, uid: int, region: str = "india") -> int:
     with connect() as con:
         return con.execute(
-            "INSERT INTO companies (name, status, origin, added_by, input_url, created_at, message) "
-            "VALUES (?, 'checking', 'user', ?, ?, ?, 'Checking the careers site...')",
-            (name.strip(), uid, url.strip() or None, now_iso())).lastrowid
+            "INSERT INTO companies (name, status, origin, added_by, input_url, created_at, message, region) "
+            "VALUES (?, 'checking', 'user', ?, ?, ?, 'Checking the careers site...', ?)",
+            (name.strip(), uid, url.strip() or None, now_iso(), region)).lastrowid
 
 
 def update_company(cid: int, **fields) -> None:
