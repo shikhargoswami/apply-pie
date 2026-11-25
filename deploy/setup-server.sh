@@ -27,6 +27,13 @@ if [ "$(free -m | awk '/Mem:/ {print $2}')" -lt 4000 ] && [ ! -f /swapfile ]; th
   echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab >/dev/null
 fi
 
+# Cap system logs (they otherwise grow to several GB on a small disk).
+if [ ! -f /etc/systemd/journald.conf.d/size.conf ]; then
+  sudo mkdir -p /etc/systemd/journald.conf.d
+  printf '[Journal]\nSystemMaxUse=200M\n' | sudo tee /etc/systemd/journald.conf.d/size.conf >/dev/null
+  sudo systemctl restart systemd-journald
+fi
+
 sudo timedatectl set-timezone Asia/Kolkata || true
 mkdir -p ~/jobagent/data ~/jobagent/data-dev ~/jobagent/src
 echo "Server ready."

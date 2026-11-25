@@ -19,10 +19,11 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import persist, store
+from . import housekeeping, persist, store
 from .auth import hash_password, session_secret, signup_open, verify_password
 from .config import APP_ENV, APP_NAME, APP_VERSION, REPORTS_DIR
 from .detect import count_matching, describe, verify_company
+from .housekeeping import REPORT_DAYS
 from .mailer import send_report, mail_configured
 from .models import Job
 from .pipeline import is_running, run, run_scheduled
@@ -84,6 +85,10 @@ async def lifespan(_app):
         scheduler.add_job(persist.safe_sync, "interval", minutes=3, id="sync", coalesce=True)
     if os.environ.get("SELF_URL"):
         scheduler.add_job(keep_awake, "interval", hours=4, id="keepawake", coalesce=True)
+    # Daily tidy-up at 03:30 IST (reports, old history, database compaction), plus once at startup.
+    scheduler.add_job(housekeeping.safe_cleanup, CronTrigger(hour=3, minute=30), id="housekeeping",
+                      replace_existing=True, misfire_grace_time=3600, coalesce=True)
+    threading.Thread(target=housekeeping.safe_cleanup, daemon=True).start()
     if os.environ.get("RUN_SCHEDULER", "1") == "1":
         # Hourly tick; each user is run at their own chosen hour (IST).
         scheduler.add_job(run_scheduled, CronTrigger(minute=0), id="hourly", replace_existing=True,
@@ -247,11 +252,15 @@ def run_now(request: Request, email: bool = Form(True), user=Depends(current_use
 
 
 @app.get("/reports/{name}")
-def download(name: str, user=Depends(current_user)):
+def download(name: str, request: Request, user=Depends(current_user)):
     folder = (REPORTS_DIR / f"u{user['id']}").resolve()
     path = (folder / name).resolve()
-    if path.parent != folder or not path.exists():
+    if path.parent != folder:
         raise HTTPException(404)
+    if not path.exists():
+        flash(request, f"That report is no longer on the server: previews are kept for {REPORT_DAYS} days, "
+                       "and emailed reports live in your inbox.", "error")
+        return back("/settings")
     return FileResponse(path, filename=name)
 
 

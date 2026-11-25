@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from .config import DATA_DIR, DEFAULTS, SETTINGS_FILE, load_seed_companies
 from .models import Job
@@ -330,6 +330,30 @@ def mark_stale_runs_failed() -> None:
 
 
 # ---------------------------------------------------------------- notifications
+
+def prune(run_days: int, read_notification_days: int, unread_notification_days: int) -> dict:
+    """Delete old search history and notifications. Report files are handled by housekeeping."""
+    def ago(days: int) -> str:
+        return (datetime.now(timezone.utc) - timedelta(days=days)).isoformat(timespec="seconds")
+    with connect() as con:
+        runs = con.execute("DELETE FROM runs WHERE started_at < ? AND status != 'running'", (ago(run_days),)).rowcount
+        notes = con.execute("DELETE FROM notifications WHERE (read=1 AND created_at < ?) OR created_at < ?",
+                            (ago(read_notification_days), ago(unread_notification_days))).rowcount
+    return {"runs_deleted": runs, "notifications_deleted": notes}
+
+
+def vacuum() -> None:
+    """Give the space freed by deletes back to the disk."""
+    con = sqlite3.connect(DB_PATH, timeout=30, isolation_level=None)
+    try:
+        con.execute("VACUUM")
+    finally:
+        con.close()
+
+
+def db_size() -> int:
+    return DB_PATH.stat().st_size if DB_PATH.exists() else 0
+
 
 def notify(uid: int, message: str, level: str = "info") -> None:
     with connect() as con:

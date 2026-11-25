@@ -53,7 +53,7 @@
 </form>
 
 <section class="card">
-  <div class="card-head"><div><h2>Search history</h2><p class="muted">Your recent searches and their Excel reports.</p></div></div>
+  <div class="card-head"><div><h2>Search history</h2><p class="muted">Your searches from the last 90 days. Emailed reports are in your inbox; previews can be downloaded for 7 days.</p></div></div>
   {% if runs %}
   <div class="table-wrap"><table>
     <tr><th>Started</th><th>Status</th><th>New jobs</th><th>Report</th><th class="hide-sm">Note</th></tr>
@@ -62,7 +62,8 @@
       <td title="{{ r.started_at[:16].replace('T', ' ') }} UTC">{{ r.started_at|ago }}</td>
       <td><span class="chip {{ r.status }}">{{ r.status }}</span></td>
       <td>{{ r.new_jobs if r.new_jobs is not none else "–" }}</td>
-      <td>{% if r.report %}<a class="btn ghost sm" href="/reports/{{ r.report }}"><svg class="i"><use href="#i-download"/></svg>Excel</a>{% endif %}</td>
+      <td>{% if r.report %}<a class="btn ghost sm" href="/reports/{{ r.report }}"><svg class="i"><use href="#i-download"/></svg>Excel</a>
+          {% elif r.message and r.message.startswith("Emailed") %}<span class="muted" title="Emailed reports are removed from the server to save space"><svg class="i" style="vertical-align:-3px"><use href="#i-mail"/></svg> In your inbox</span>{% endif %}</td>
       <td class="muted hide-sm">{{ r.message or "" }}</td>
     </tr>
     {% endfor %}

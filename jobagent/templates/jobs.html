@@ -23,7 +23,7 @@
     <div class="v" style="font-size:20px; margin-top:9px">{{ last.started_at|ago if last else "Never" }}</div>
     <div class="s">{% if last %}<span class="chip {{ last.status }}" style="font-size:11px">{{ last.status }}</span>
       {% if last.new_jobs is not none %} {{ last.new_jobs }} new{% endif %}
-      {% if last.report %} · <a href="/reports/{{ last.report }}">Excel</a>{% endif %}{% else %}Run one now →{% endif %}</div></div>
+      {% if last.report %} · <a href="/reports/{{ last.report }}">Excel</a>{% elif last.message and last.message.startswith("Emailed") %} · emailed{% endif %}{% else %}Run one now →{% endif %}</div></div>
 </section>
 
 <section data-filter-scope class="stack">

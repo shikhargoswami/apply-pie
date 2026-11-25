@@ -89,7 +89,7 @@ step "Building and starting $SERVICE (this takes a few minutes on the Micro VM)"
 rsync -az --delete -e "${SSH[*]:0:3}" "$BUILD/" "$SERVER:~/jobagent/src/$ENVIRONMENT/"
 "${SSH[@]}" "cd ~/jobagent && $COMPOSE up -d --build $SERVICE caddy && \
   $COMPOSE exec -T caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile && \
-  sudo docker image prune -f >/dev/null"
+  sudo docker image prune -f >/dev/null && sudo docker builder prune -f --filter until=168h >/dev/null"
 
 # ------------------------------------------------------------------ verify
 step "Health check https://$DOMAIN/healthz (first deploy of a domain waits for its HTTPS certificate)"
