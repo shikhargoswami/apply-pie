@@ -123,10 +123,39 @@ def test_cli_grants_admin(db, capsys, monkeypatch):
     assert db.get_user_by_email("ops@example.com")["is_admin"]
 
 
+def test_scanners_and_gate_only_visits_are_not_counted_as_visitors(client, db, monkeypatch):
+    monkeypatch.setenv("PRIVATE_MODE", "1")
+    monkeypatch.setenv("ACCESS_CODE", "letmein")
+    scanner = {**BROWSER, "x-forwarded-for": "198.51.100.7"}
+    for path in ("/", "/.env", "/wp-login.php", "/.git/config"):    # browser-like UA, but probing for secrets
+        client.get(path, headers=scanner)
+    client.get("/", headers={**PHONE, "x-forwarded-for": "198.51.100.8"})    # lands on the gate, leaves
+    guest = {**BROWSER, "x-forwarded-for": "198.51.100.9"}                    # invited: enters the code
+    client.get("/", headers=guest)
+    client.post("/gate", data={"code": "letmein", "next": "/"}, headers=guest)
+    client.get("/", headers=guest)
+    kinds = {e["kind"] for e in _events(db)}
+    assert {"probe", "gate_view", "view"} <= kinds
+    m = analytics.metrics(7)
+    assert m["kpis"]["visitors"] == 1 and m["kpis"]["scanners"] == 1 and m["kpis"]["gate_only"] == 1
+    assert {p["name"] for p in m["pages"]} == {"/"}
+    assert not {f["name"] for f in m["feature_use"]} & analytics.LOG_KINDS
+
+
+def test_probe_paths():
+    for path in ("/.env", "/.env.production", "/.git/config", "/.aws/credentials", "/wp-admin/", "/xmlrpc.php",
+                 "/config.js", "/settings.json", "/backup.sql", "/cgi-bin/luci", "/phpmyadmin/"):
+        assert analytics.is_probe(path), path
+    for path in ("/", "/gate", "/settings", "/jobs", "/reports/{name}", "/static/app.js", "/.well-known/acme"):
+        assert not analytics.is_probe(path), path
+
+
 def test_old_request_logs_are_pruned_first(db):
     old = (datetime.now(timezone.utc) - timedelta(days=45)).isoformat(timespec="seconds")
     with db.connect() as con:
         con.execute("INSERT INTO events (ts, kind, path) VALUES (?, 'req', '/run')", (old,))
         con.execute("INSERT INTO events (ts, kind, path) VALUES (?, 'view', '/')", (old,))
-    assert housekeeping.cleanup()["events_deleted"] == 1
+        con.execute("INSERT INTO events (ts, kind, path) VALUES (?, 'probe', '/.env')", (old,))
+        con.execute("INSERT INTO events (ts, kind, path) VALUES (?, 'gate_view', '/gate')", (old,))
+    assert housekeeping.cleanup()["events_deleted"] == 3
     assert [e["kind"] for e in _events(db)] == ["view"]

@@ -3,7 +3,8 @@
 Tracking writes one row per page view, request or product event to the `events` table.
 Visitors are counted without cookies: a hash of (secret, day, IP, user agent) that changes every
 day, so the same person is one visitor per day and raw IP addresses are never stored.
-Bots and uptime monitors are ignored. Rows are buffered in memory and flushed every few
+Bots and uptime monitors are ignored; vulnerability scanners and visits that never got past the
+private-beta gate are logged but left out of visitor counts. Rows are buffered in memory and flushed every few
 seconds, so a request never waits on the database.
 """
 from __future__ import annotations
@@ -34,6 +35,16 @@ _anon_counts: dict[str, int] = {}
 BOT_RE = re.compile(r"bot|crawl|spider|slurp|curl|wget|python|httpx|go-http|java/|monitor|uptime|preview|"
                     r"headless|lighthouse|facebookexternalhit|whatsapp|scan", re.I)
 MOBILE_RE = re.compile(r"mobi|android|iphone|ipad", re.I)
+# Paths only vulnerability scanners ask for: secrets and dotfiles, WordPress, PHP and other server scripts.
+# Scanners send ordinary browser user agents, so the bot filter misses them; anyone who requests one of
+# these is a scanner, and every request from that visitor that day is left out of visitor counts.
+PROBE_RE = re.compile(r"(^|/)\.(?!well-known/)|\.(php\d?|aspx?|jsp|cgi|env|bak|old|orig|sql|ini|ya?ml|toml|log|sh)$"
+                      r"|wp-|xmlrpc|phpmyadmin|cgi-bin|^/(config|settings|env)\.(js|json)$", re.I)
+# Visitors who requested a scanner path; used as `visitor NOT IN (...)`. Hashes change daily, so this
+# only drops the scanner's own day.
+HUMAN = "visitor NOT IN (SELECT visitor FROM events WHERE kind='probe' AND visitor IS NOT NULL)"
+# Kinds that are request logs rather than product events.
+LOG_KINDS = {"view", "req", "gate_view", "probe"}
 IST_SHIFT = "'+5 hours', '+30 minutes'"  # SQLite modifiers: bucket days in India time
 LANDING_SECTIONS = [("hero", "Hero"), ("how", "How it works"), ("early", "Why timing matters"), ("why", "Why Apply Pie"),
                     ("companies", "Companies"), ("compare", "Job boards vs us"), ("numbers", "Numbers"), ("faq", "FAQ"),
@@ -48,6 +59,20 @@ _FLUSH_AT = 200
 
 def is_bot(ua: str) -> bool:
     return not ua or bool(BOT_RE.search(ua))
+
+
+def is_probe(path: str) -> bool:
+    return bool(PROBE_RE.search(path))
+
+
+def request_kind(path: str, is_page: bool) -> str:
+    """How a request is logged. Only real pages count as visits: the private-beta gate is where every
+    unknown visitor (and every scanner) lands, so it is logged separately and never counts as a visit."""
+    if is_probe(path):
+        return "probe"
+    if not is_page:
+        return "req"
+    return "gate_view" if path == "/gate" else "view"
 
 
 def device(ua: str) -> str:
@@ -179,8 +204,14 @@ def metrics(days: int = 30) -> dict:
         def window(a: str, b: str) -> dict:
             return {
                 "visitors": one("SELECT COUNT(DISTINCT visitor || " + day("ts") + ") FROM events "
-                                "WHERE kind='view' AND ts>=? AND ts<?", a, b),
-                "pageviews": one("SELECT COUNT(*) FROM events WHERE kind='view' AND ts>=? AND ts<?", a, b),
+                                f"WHERE kind='view' AND ts>=? AND ts<? AND {HUMAN}", a, b),
+                "pageviews": one(f"SELECT COUNT(*) FROM events WHERE kind='view' AND ts>=? AND ts<? AND {HUMAN}", a, b),
+                # Left out of the visitor count, shown so the number can be trusted.
+                "scanners": one("SELECT COUNT(DISTINCT visitor || " + day("ts") + ") FROM events "
+                                "WHERE kind='probe' AND ts>=? AND ts<?", a, b),
+                "gate_only": one("SELECT COUNT(DISTINCT visitor || " + day("ts") + ") FROM events "
+                                 f"WHERE kind='gate_view' AND ts>=? AND ts<? AND {HUMAN} AND visitor NOT IN "
+                                 "(SELECT visitor FROM events WHERE kind='view' AND visitor IS NOT NULL)", a, b),
                 "signups": one("SELECT COUNT(*) FROM users WHERE created_at>=? AND created_at<?", a, b),
                 "active_users": one("SELECT COUNT(DISTINCT user_id) FROM events WHERE user_id IS NOT NULL "
                                     "AND ts>=? AND ts<?", a, b),
@@ -206,8 +237,9 @@ def metrics(days: int = 30) -> dict:
         series = {
             "days": day_list,
             "visitors": per_day(f"SELECT {day('ts')} d, COUNT(DISTINCT visitor) FROM events WHERE kind='view' "
-                                "AND ts>=? GROUP BY d", s),
-            "pageviews": per_day(f"SELECT {day('ts')} d, COUNT(*) FROM events WHERE kind='view' AND ts>=? GROUP BY d", s),
+                                f"AND ts>=? AND {HUMAN} GROUP BY d", s),
+            "pageviews": per_day(f"SELECT {day('ts')} d, COUNT(*) FROM events WHERE kind='view' AND ts>=? "
+                                 f"AND {HUMAN} GROUP BY d", s),
             "signups": signups_daily,
             "users_total": cumulative,
             "active_users": per_day(f"SELECT {day('ts')} d, COUNT(DISTINCT user_id) FROM events "
@@ -225,8 +257,8 @@ def metrics(days: int = 30) -> dict:
         new_users = "SELECT id FROM users WHERE created_at>=?"
 
         def visitors_with(kind: str, extra: str = "", *args) -> int:
-            return one("SELECT COUNT(DISTINCT visitor || " + day("ts") + f") FROM events WHERE kind=? AND ts>=? {extra}",
-                       kind, s, *args)
+            return one("SELECT COUNT(DISTINCT visitor || " + day("ts") + ") FROM events "
+                       f"WHERE kind=? AND ts>=? AND {HUMAN} {extra}", kind, s, *args)
 
         def new_users_with(kind: str) -> int:
             return one(f"SELECT COUNT(DISTINCT user_id) FROM events WHERE kind=? AND user_id IN ({new_users})", kind, s)
@@ -302,16 +334,17 @@ def metrics(days: int = 30) -> dict:
         def ranked(sql, *args, limit=8):
             return [{"name": r[0], "value": r[1]} for r in con.execute(sql + f" LIMIT {limit}", args)]
 
-        pages = ranked("SELECT path, COUNT(*) c FROM events WHERE kind='view' AND ts>=? GROUP BY path ORDER BY c DESC", s)
+        pages = ranked(f"SELECT path, COUNT(*) c FROM events WHERE kind='view' AND ts>=? AND {HUMAN} "
+                       "GROUP BY path ORDER BY c DESC", s)
         sources = ranked("SELECT COALESCE(ref, 'Direct / unknown'), COUNT(DISTINCT visitor || " + day("ts") + ") c "
-                         "FROM events WHERE kind='view' AND ts>=? GROUP BY 1 ORDER BY c DESC", s)
+                         f"FROM events WHERE kind='view' AND ts>=? AND {HUMAN} GROUP BY 1 ORDER BY c DESC", s)
         devices = ranked("SELECT device, COUNT(DISTINCT visitor || " + day("ts") + ") c FROM events "
-                         "WHERE kind='view' AND ts>=? GROUP BY device ORDER BY c DESC", s)
+                         f"WHERE kind='view' AND ts>=? AND {HUMAN} GROUP BY device ORDER BY c DESC", s)
         statuses = ranked("SELECT COALESCE(app_status, 'Applied'), COUNT(*) c FROM user_jobs "
                           "WHERE applied_at IS NOT NULL GROUP BY 1 ORDER BY c DESC")
         top_companies = ranked("SELECT company, COUNT(*) c FROM user_jobs WHERE emailed_at>=? GROUP BY company "
                                "ORDER BY c DESC", s)
-        not_features = ", ".join(f"'{k}'" for k in {"view", "req", "first_email", *ANON_EVENTS})
+        not_features = ", ".join(f"'{k}'" for k in {*LOG_KINDS, "first_email", *ANON_EVENTS})
         feature_use = ranked(f"SELECT kind, COUNT(*) c FROM events WHERE ts>=? AND kind NOT IN ({not_features}) "
                              "GROUP BY kind ORDER BY c DESC", s, limit=12)
 
@@ -322,7 +355,7 @@ def metrics(days: int = 30) -> dict:
         last_run = con.execute("SELECT started_at, finished_at FROM runs WHERE finished_at IS NOT NULL "
                                "ORDER BY id DESC LIMIT 1").fetchone()
 
-        latency_rows = con.execute("SELECT path, ms, status FROM events WHERE kind IN ('view','req') AND ts>=? "
+        latency_rows = con.execute("SELECT path, ms, status FROM events WHERE kind IN ('view','req','gate_view') AND ts>=? "
                                    "AND ms IS NOT NULL", (s,)).fetchall()
         by_route: dict[str, list] = {}
         for r in latency_rows:

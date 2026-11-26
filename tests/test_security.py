@@ -35,7 +35,8 @@ def test_private_mode_hides_everything_behind_the_gate(client, private):
     assert client.get("/static/landing.css").status_code == 404           # design files stay private too
     assert client.get("/static/og.png").status_code == 404
     assert client.get("/static/app.css").status_code == 200              # the gate itself needs styling
-    assert client.get("/robots.txt").text == "User-agent: *\nDisallow: /\n"
+    assert client.get("/robots.txt").text == "User-agent: *\nAllow: /\n"           # crawlers must see the noindex
+    assert "noindex" in client.get("/gate").headers["x-robots-tag"]
     assert client.get("/sitemap.xml", follow_redirects=False).status_code in (303, 404)
     assert client.get("/privacy").status_code == 200 and client.get("/login").status_code == 200
     assert client.post("/e", data={"kind": "landing_cta"}, headers={"origin": "http://testserver"}).status_code == 204
