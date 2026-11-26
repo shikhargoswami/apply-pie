@@ -57,7 +57,9 @@
 
 <div class="page-head">
   <div><h1>Admin dashboard</h1>
-    <p class="muted">{{ app_name }} analytics &middot; {{ sy.env }} &middot; {{ sy.version }} &middot; visitors are counted without cookies (one per person per day)</p></div>
+    <p class="muted">{{ app_name }} analytics &middot; {{ sy.env }} &middot; {{ sy.version }} &middot; visitors are counted without cookies (one per person per day)
+      {%- if k.scanners or k.gate_only %} &middot; not counted: {{ num(k.scanners) }} scanner visit{{ "s" if k.scanners != 1 }},
+      {{ num(k.gate_only) }} stopped at the access-code page{% endif %}</p></div>
   <nav class="seg" aria-label="Date range">
     {% for d in (7, 30, 90) %}<a href="/admin?days={{ d }}" class="seg-link {{ 'on' if m.days == d }}">Last {{ d }} days</a>{% endfor %}
   </nav>
@@ -78,7 +80,9 @@
 
 <h2 class="section-title"><svg class="i"><use href="#i-users"/></svg>Growth</h2>
 <section class="stats">
-  {{ tile("eye", "Visitors", num(k.visitors), k.visitors, pk.visitors, accent=True, hint="Unique per day, without cookies") }}
+  {{ tile("eye", "Visitors", num(k.visitors), k.visitors, pk.visitors, accent=True,
+          hint="Unique per day, without cookies. Not counted: " ~ k.scanners ~ " scanner visits and " ~ k.gate_only
+               ~ " that never got past the access-code page") }}
   {{ tile("account", "Sign-ups", num(k.signups), k.signups, pk.signups) }}
   {{ tile("funnel", "Visitor → sign-up", num(k.conversion, "%"), k.conversion, pk.conversion, rate=True) }}
   {{ tile("zap", "Active users", num(k.active_users), k.active_users, pk.active_users, hint="Logged-in users who did anything") }}

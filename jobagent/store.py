@@ -385,7 +385,7 @@ def prune(run_days: int, read_notification_days: int, unread_notification_days: 
         runs = con.execute("DELETE FROM runs WHERE started_at < ? AND status != 'running'", (ago(run_days),)).rowcount
         notes = con.execute("DELETE FROM notifications WHERE (read=1 AND created_at < ?) OR created_at < ?",
                             (ago(read_notification_days), ago(unread_notification_days))).rowcount
-        events = con.execute("DELETE FROM events WHERE (kind='req' AND ts < ?) OR ts < ?",
+        events = con.execute("DELETE FROM events WHERE (kind IN ('req','probe','gate_view') AND ts < ?) OR ts < ?",
                              (ago(request_log_days), ago(event_days))).rowcount
     return {"runs_deleted": runs, "notifications_deleted": notes, "events_deleted": events}
 

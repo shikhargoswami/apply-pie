@@ -3,7 +3,7 @@ include deploy/hosts.env
 PY := .venv/bin/python
 REMOTE := ssh $(SERVER) 'cd ~/jobagent && sudo docker compose --env-file stack.env
 
-.PHONY: help install run test lint check deploy-dev deploy-prod rollback logs-dev logs-prod status backup
+.PHONY: help install run test lint check deploy-dev deploy-prod rollback logs-dev logs-prod status backup access-report
 
 help:            ## list commands
 	@grep -E '^[a-z-]+:.*##' Makefile | sed 's/:.*## /\t/'
@@ -48,3 +48,7 @@ status:          ## containers, health and versions on the server
 
 backup:          ## take a production database backup now
 	ssh $(SERVER) 'sudo python3 - $$HOME/jobagent/data manual' < deploy/backup_db.py
+
+access-report:   ## who is hitting a site, from the temporary web-server log: make access-report ENV=prod
+	@test "$(ENV)" = prod -o "$(ENV)" = dev || (echo "usage: make access-report ENV=prod|dev"; exit 1)
+	ssh $(SERVER) 'cd ~/jobagent && sudo docker compose --env-file stack.env exec -T caddy sh -c "cat /data/access-$(ENV)*.log 2>/dev/null"' | $(PY) deploy/access_report.py
