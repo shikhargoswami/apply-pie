@@ -73,7 +73,9 @@ if [ -d jobagent ]; then
   rm -rf jobagent config deploy Dockerfile README.md requirements.txt .compose.env .env.example .gitignore .vscode
 fi
 EOF
-rsync -az -e "${SSH[*]:0:3}" deploy/stack/docker-compose.yml deploy/stack/Caddyfile "$SERVER:~/jobagent/"
+# --inplace: Caddyfile is bind-mounted as a single file, which pins the file's inode; replacing it
+# (rsync's default) leaves the running Caddy reading the old copy and `caddy reload` changes nothing.
+rsync -az --inplace -e "${SSH[*]:0:3}" deploy/stack/docker-compose.yml deploy/stack/Caddyfile "$SERVER:~/jobagent/"
 printf 'PROD_DOMAIN=%s\nDEV_DOMAIN=%s\nLEGACY_PROD_DOMAIN=%s\nLEGACY_DEV_DOMAIN=%s\n' \
   "$PROD_DOMAIN" "$DEV_DOMAIN" "$LEGACY_PROD_DOMAIN" "$LEGACY_DEV_DOMAIN" | "${SSH[@]}" "cat > ~/jobagent/stack.env"
 rsync -az -e "${SSH[*]:0:3}" ".env.$ENVIRONMENT" "$SERVER:~/jobagent/.env.$ENVIRONMENT"
