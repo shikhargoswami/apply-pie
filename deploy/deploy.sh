@@ -73,7 +73,10 @@ if [ -d jobagent ]; then
   rm -rf jobagent config deploy Dockerfile README.md requirements.txt .compose.env .env.example .gitignore .vscode
 fi
 EOF
-rsync -az -e "${SSH[*]:0:3}" deploy/stack/docker-compose.yml deploy/stack/Caddyfile "$SERVER:~/jobagent/"
+# Caddyfile is bind-mounted as a single file, which pins the inode the container started with: a replaced
+# file (rsync's default) stays invisible inside it. So it is written --inplace, and the reload below
+# feeds Caddy the server's current file directly rather than trusting the mount.
+rsync -az --inplace -e "${SSH[*]:0:3}" deploy/stack/docker-compose.yml deploy/stack/Caddyfile "$SERVER:~/jobagent/"
 printf 'PROD_DOMAIN=%s\nDEV_DOMAIN=%s\nLEGACY_PROD_DOMAIN=%s\nLEGACY_DEV_DOMAIN=%s\n' \
   "$PROD_DOMAIN" "$DEV_DOMAIN" "$LEGACY_PROD_DOMAIN" "$LEGACY_DEV_DOMAIN" | "${SSH[@]}" "cat > ~/jobagent/stack.env"
 rsync -az -e "${SSH[*]:0:3}" ".env.$ENVIRONMENT" "$SERVER:~/jobagent/.env.$ENVIRONMENT"
@@ -88,7 +91,7 @@ step "Building and starting $SERVICE (this takes a few minutes on the Micro VM)"
 "${SSH[@]}" "cd ~/jobagent && rm -rf src/$ENVIRONMENT.prev && { [ ! -d src/$ENVIRONMENT ] || mv src/$ENVIRONMENT src/$ENVIRONMENT.prev; }"
 rsync -az --delete -e "${SSH[*]:0:3}" "$BUILD/" "$SERVER:~/jobagent/src/$ENVIRONMENT/"
 "${SSH[@]}" "cd ~/jobagent && $COMPOSE up -d --build $SERVICE caddy && \
-  $COMPOSE exec -T caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile && \
+  $COMPOSE exec -T caddy sh -c 'cat > /tmp/Caddyfile && caddy reload --config /tmp/Caddyfile --adapter caddyfile' < Caddyfile && \
   sudo docker image prune -f >/dev/null && sudo docker builder prune -f --filter until=168h >/dev/null"
 
 # ------------------------------------------------------------------ verify

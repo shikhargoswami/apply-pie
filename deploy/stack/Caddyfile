@@ -1,9 +1,38 @@
+# Temporary security log (who is hitting the sites: IP, browser, URL), started 2026-11-26 to find out
+# where unexplained visits come from. Files live in the caddy_data volume, roll daily and are deleted
+# after 7 days. Reset tokens and cookies are stripped. Read with: make access-report ENV=prod|dev
+# To stop: remove this snippet and the two `import access_log` lines, deploy, then delete /data/access-*.log.
+(access_log) {
+	log {
+		output file /data/access-{args[0]}.log {
+			roll_size 20MiB
+			roll_interval 24h
+			roll_keep 7
+			roll_keep_for 168h
+			roll_uncompressed
+		}
+		format filter {
+			wrap json
+			fields {
+				request>uri query {
+					replace token REDACTED
+				}
+				request>headers>Cookie delete
+				request>headers>Authorization delete
+				resp_headers>Set-Cookie delete
+			}
+		}
+	}
+}
+
 {$PROD_DOMAIN} {
+	import access_log prod
 	encode gzip
 	reverse_proxy app:8000
 }
 
 {$DEV_DOMAIN} {
+	import access_log dev
 	encode gzip
 	reverse_proxy app-dev:8000
 }

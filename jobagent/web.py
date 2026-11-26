@@ -130,7 +130,7 @@ async def track_requests(request: Request, call_next):
     try:
         view = (request.method == "GET" and response.status_code == 200
                 and response.headers.get("content-type", "").startswith("text/html"))
-        analytics.record("view" if view else "req",
+        analytics.record(analytics.request_kind(path, view),
                          user_id=(request.scope.get("session") or {}).get("uid"),
                          visitor=analytics.visitor_id(analytics.client_ip(request), ua),
                          path=analytics.normalize_path(path), ref=analytics.source(request) if view else None,
@@ -467,7 +467,9 @@ def home(request: Request):
 @app.get("/robots.txt")
 def robots():
     if private_mode():
-        return PlainTextResponse("User-agent: *\nDisallow: /\n")
+        # Crawlers may fetch pages so they see the noindex header and drop the site; a Disallow here
+        # would stop them reading it and can leave the bare URL listed in search results.
+        return PlainTextResponse("User-agent: *\nAllow: /\n")
     private = ["/jobs", "/applied", "/companies", "/settings", "/account", "/admin", "/welcome", "/reports", "/e"]
     lines = ["User-agent: *", "Allow: /", *(f"Disallow: {p}" for p in private), f"Sitemap: {SITE_URL}/sitemap.xml"]
     return PlainTextResponse("\n".join(lines) + "\n")
