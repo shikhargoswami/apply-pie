@@ -221,7 +221,7 @@
   <div class="stat"><div class="k"><svg class="i"><use href="#i-clock"/></svg>Daily search time</div>
     <div class="v">{{ ((sy.run_median_s / 60)|round(1) ~ " min") if sy.run_median_s is not none else "–" }}</div>
     <div class="s">longest {{ ((sy.run_max_s / 60)|round(1) ~ " min") if sy.run_max_s is not none else "–" }}{% if sy.run_budget_pct is not none %}
-      &middot; {{ sy.run_budget_pct }}% of the hour{% endif %}</div>
+      &middot; {{ sy.run_budget_pct }}% of its {{ sy.prefetch_min }}-min head start{% endif %}</div>
     {% if sy.run_budget_pct is not none %}<div class="meter {{ 'warn' if sy.run_budget_pct > 50 else '' }}"><i style="width:{{ [sy.run_budget_pct, 100]|min }}%"></i></div>{% endif %}</div>
   <div class="stat"><div class="k"><svg class="i"><use href="#i-zap"/></svg>Response time</div>
     <div class="v">{{ num(sy.p50_ms, " ms") }}</div><div class="s">median &middot; slowest 5%: {{ num(sy.p95_ms, " ms") }}</div></div>
