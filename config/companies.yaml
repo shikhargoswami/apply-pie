@@ -1,5 +1,5 @@
-# Top 50 companies hiring Business Analysts / Product Managers in India, then international
-# companies that hire from India and support relocation (region: international).
+# 144 companies hiring in India (product companies, Indian startups, multinationals with India
+# tech centres), then 77 international companies that hire from India and support relocation (region: international).
 # Each entry points at the API behind the company's OFFICIAL careers page.
 # ats: greenhouse | lever | smartrecruiters | workday | oracle | amazon | atlassian | browser
 # Set `enabled: false` to skip a company. Run `python -m jobagent check` to test every entry.
@@ -62,8 +62,108 @@ companies:
   - {name: FamPay, ats: lever, slug: fampay}
   - {name: Porter, ats: lever, slug: porter}
 
+  # ---- Global product companies with India engineering / product centres
+  - {name: Arista Networks, ats: smartrecruiters, slug: aristanetworks}
+  - {name: Bitwarden, ats: greenhouse, slug: bitwarden}
+  - {name: ClickHouse, ats: ashby, slug: clickhouse}
+  - {name: Cognite, ats: greenhouse, slug: cognite}
+  - {name: Cohere Health, ats: greenhouse, slug: coherehealth}
+  - {name: Coinbase, ats: greenhouse, slug: coinbase}
+  - {name: Commvault, ats: greenhouse, slug: commvault}
+  - {name: Coupa, ats: lever, slug: coupa}
+  - {name: Coursera, ats: greenhouse, slug: coursera}
+  - {name: Cursor, ats: ashby, slug: cursor}
+  - {name: Figma, ats: greenhouse, slug: figma}
+  - {name: Fivetran, ats: greenhouse, slug: fivetran}
+  - {name: Fresh Prints, ats: greenhouse, slug: freshprints}
+  - {name: Gainsight, ats: ashby, slug: gainsight}
+  - {name: GitLab, ats: greenhouse, slug: gitlab}
+  - {name: Glean, ats: greenhouse, slug: gleanwork}
+  - {name: Graphcore, ats: greenhouse, slug: graphcore}
+  - {name: HackerRank, ats: greenhouse, slug: hackerrank}
+  - {name: Harness, ats: greenhouse, slug: harnessinc}
+  - {name: Kong, ats: ashby, slug: kong}
+  - {name: MiQ, ats: greenhouse, slug: miqdigital}
+  - {name: Mixpanel, ats: greenhouse, slug: mixpanel}
+  - {name: Netskope, ats: greenhouse, slug: netskope}
+  - {name: New Relic, ats: greenhouse, slug: newrelic}
+  - {name: NielsenIQ, ats: smartrecruiters, slug: nielseniq}
+  - {name: Notion, ats: ashby, slug: notion}
+  - {name: OakNorth, ats: ashby, slug: oaknorth}
+  - {name: Observe.AI, ats: greenhouse, slug: observeai}
+  - {name: Payoneer, ats: greenhouse, slug: payoneer}
+  - {name: Pure Storage, ats: greenhouse, slug: purestorage}
+  - {name: Redis, ats: ashby, slug: redis}
+  - {name: Roblox, ats: greenhouse, slug: roblox}
+  - {name: Samsara, ats: greenhouse, slug: samsara}
+  - {name: Snowflake, ats: ashby, slug: snowflake}
+  - {name: Starburst, ats: greenhouse, slug: starburst}
+  - {name: Sumo Logic, ats: greenhouse, slug: sumologic}
+  - {name: Toast, ats: greenhouse, slug: toast}
+  - {name: Tower Research Capital, ats: greenhouse, slug: towerresearchcapital}
+  - {name: Truecaller, ats: greenhouse, slug: truecaller}
+  - {name: Turing, ats: greenhouse, slug: turing}
+  - {name: Wiz, ats: greenhouse, slug: wizinc}
+  - {name: Yugabyte, ats: greenhouse, slug: yugabyte}
+  - {name: Zenoti, ats: greenhouse, slug: zenoti}
+  - {name: Zeta Global, ats: greenhouse, slug: zetaglobal}
+  - {name: Zinnia, ats: greenhouse, slug: zinnia}
+  - {name: Zuora, ats: greenhouse, slug: zuora}
+
+  # ---- Indian startups
+  - {name: "100ms", ats: lever, slug: 100ms}
+  - {name: Acceldata, ats: lever, slug: acceldata}
+  - {name: Atlan, ats: ashby, slug: atlan}
+  - {name: Bolna, ats: ashby, slug: bolna}
+  - {name: CloudSEK, ats: greenhouse, slug: cloudsek}
+  - {name: Composio, ats: ashby, slug: composio}
+  - {name: Ema, ats: ashby, slug: ema}
+  - {name: Glance, ats: greenhouse, slug: glance}
+  - {name: Hevo Data, ats: lever, slug: hevodata}
+  - {name: ixigo, ats: smartrecruiters, slug: ixigo}
+  - {name: Level AI, ats: ashby, slug: level-ai}
+  - {name: Pocket FM, ats: lever, slug: pocketfm}
+  - {name: Sarvam AI, ats: ashby, slug: sarvam}
+  - {name: Sigmoid, ats: greenhouse, slug: sigmoid}
+  - {name: smallest.ai, ats: ashby, slug: smallest}
+  - {name: SpotDraft, ats: ashby, slug: spotdraft}
+  - {name: Tekion, ats: ashby, slug: tekion}
+
+  # ---- Multinationals with large India tech centres (Workday)
+  - {name: Applied Materials, ats: workday, host: amat.wd1.myworkdayjobs.com, tenant: amat, site: External}
+  - {name: Cadence, ats: workday, host: cadence.wd1.myworkdayjobs.com, tenant: cadence, site: External_Careers}
+  - {name: Clarivate, ats: workday, host: clarivate.wd3.myworkdayjobs.com, tenant: clarivate, site: Clarivate_Careers}
+  - {name: Deutsche Bank, ats: workday, host: db.wd3.myworkdayjobs.com, tenant: db, site: DBWebSite}
+  - {name: Elsevier, ats: workday, host: relx.wd3.myworkdayjobs.com, tenant: relx, site: ElsevierJobs}
+  - {name: Equinix, ats: workday, host: equinix.wd1.myworkdayjobs.com, tenant: equinix, site: External}
+  - {name: F5, ats: workday, host: ffive.wd5.myworkdayjobs.com, tenant: ffive, site: f5jobs}
+  - {name: FIS, ats: workday, host: fis.wd5.myworkdayjobs.com, tenant: fis, site: SearchJobs}
+  - {name: Fiserv, ats: workday, host: fiserv.wd5.myworkdayjobs.com, tenant: fiserv, site: EXT}
+  - {name: Gartner, ats: workday, host: gartner.wd5.myworkdayjobs.com, tenant: gartner, site: EXT}
+  - {name: GE HealthCare, ats: workday, host: gehc.wd5.myworkdayjobs.com, tenant: gehc, site: GEHC_ExternalSite}
+  - {name: Global Payments, ats: workday, host: tsys.wd1.myworkdayjobs.com, tenant: tsys, site: TSYS}
+  - {name: Hitachi Vantara, ats: workday, host: hitachi.wd1.myworkdayjobs.com, tenant: hitachi, site: hitachi}
+  - {name: HPE, ats: workday, host: hpe.wd5.myworkdayjobs.com, tenant: hpe, site: Jobsathpe}
+  - {name: Intel, ats: workday, host: intel.wd1.myworkdayjobs.com, tenant: intel, site: External}
+  - {name: KLA, ats: workday, host: kla.wd1.myworkdayjobs.com, tenant: kla, site: Search}
+  - {name: "Lowe's", ats: workday, host: lowes.wd5.myworkdayjobs.com, tenant: lowes, site: LWS_External_CS}
+  - {name: Marvell, ats: workday, host: marvell.wd1.myworkdayjobs.com, tenant: marvell, site: MarvellCareers}
+  - {name: Medtronic, ats: workday, host: medtronic.wd1.myworkdayjobs.com, tenant: medtronic, site: MedtronicCareers}
+  - {name: Micron, ats: workday, host: micron.wd1.myworkdayjobs.com, tenant: micron, site: External}
+  - {name: Morgan Stanley, ats: workday, host: ms.wd5.myworkdayjobs.com, tenant: ms, site: External}
+  - {name: Motorola Solutions, ats: workday, host: motorolasolutions.wd5.myworkdayjobs.com, tenant: motorolasolutions, site: Careers}
+  - {name: Nike, ats: workday, host: nike.wd1.myworkdayjobs.com, tenant: nike, site: nke}
+  - {name: Northern Trust, ats: workday, host: ntrs.wd1.myworkdayjobs.com, tenant: ntrs, site: northerntrust}
+  - {name: PayPal, ats: workday, host: paypal.wd1.myworkdayjobs.com, tenant: paypal, site: jobs}
+  - {name: "S&P Global", ats: workday, host: spgi.wd5.myworkdayjobs.com, tenant: spgi, site: SPGI_Careers}
+  - {name: Sabre, ats: workday, host: sabre.wd1.myworkdayjobs.com, tenant: sabre, site: SabreJobs}
+  - {name: State Street, ats: workday, host: statestreet.wd1.myworkdayjobs.com, tenant: statestreet, site: Global}
+  - {name: Thomson Reuters, ats: workday, host: thomsonreuters.wd5.myworkdayjobs.com, tenant: thomsonreuters, site: External_Career_Site}
+  - {name: Visa, ats: workday, host: visa.wd5.myworkdayjobs.com, tenant: visa, site: Visa}
+  - {name: Wolters Kluwer, ats: workday, host: wk.wd3.myworkdayjobs.com, tenant: wk, site: External}
+
   # ======================================================================
-  # International (68): companies abroad that hire from India. `region: international` means
+  # International (77): companies abroad that hire from India. `region: international` means
   # jobs outside India are included ONLY when the posting offers relocation support or visa
   # sponsorship ("must be willing to relocate" at your own cost does not count).
   # ======================================================================
@@ -142,3 +242,13 @@ companies:
   - {name: Elastic, ats: greenhouse, slug: elastic, region: international}
   - {name: Wealthsimple, ats: ashby, slug: wealthsimple, region: international}
   - {name: Cohere, ats: ashby, slug: cohere, region: international}
+  # ---- AI and tech companies whose postings offer relocation / visa sponsorship
+  - {name: Anthropic, ats: greenhouse, slug: anthropic, region: international}
+  - {name: Discord, ats: greenhouse, slug: discord, region: international}
+  - {name: Harvey, ats: ashby, slug: harvey, region: international}
+  - {name: Helsing, ats: greenhouse, slug: helsing, region: international}
+  - {name: OpenAI, ats: ashby, slug: openai, region: international}
+  - {name: Perk (TravelPerk), ats: ashby, slug: perk, region: international}
+  - {name: Satispay, ats: ashby, slug: satispay, region: international}
+  - {name: Veeam, ats: greenhouse, slug: veeamsoftware, region: international}
+  - {name: Wayve, ats: ashby, slug: wayve, region: international}

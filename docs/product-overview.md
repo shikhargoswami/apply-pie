@@ -41,7 +41,7 @@ far above or below their level, and see the same listings again and again. By th
 hundreds of people have applied. Apply Pie does the checking for them:
 
 - **Where it looks:** each company's **official careers page or hiring system**, not job boards or reposts. That's
-  118 companies today: 50 large employers hiring in India and 68 international companies that hire from India.
+  221 companies today: 144 hiring in India (product companies, Indian startups and multinationals with India tech centres) and 77 international companies that hire from India.
 - **What it keeps:** jobs whose title matches **any role the user chooses**, with an experience requirement within
   **±6 months** of theirs, posted in the last 30 days. It **never sends the same job twice**.
 - **How it ranks them:** jobs posted in the **last 24 hours** go to the top.
