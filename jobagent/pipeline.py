@@ -1,13 +1,19 @@
 """The daily run: fetch -> filter -> dedupe -> prioritise -> Excel -> email, per user.
 
 Companies are fetched once for the union of everyone's roles; each user then gets
-their own filtering, history (never resent), report and email."""
+their own filtering, history (never resent), report and email.
+
+Scheduled emails go out exactly on the hour each user picked: the search for an hour's users
+starts config.PREFETCH_MINUTES earlier (prefetch_next_hour) and the results are delivered at :00
+(deliver_scheduled). If nothing was prefetched (e.g. the server restarted in between), or a
+user's choices changed after the search, delivery falls back to searching right then."""
 from __future__ import annotations
 
 import logging
 import threading
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+import time
+from datetime import datetime, timedelta, timezone
 
 from . import analytics, emails, persist, store
 from .config import REPORTS_DIR
@@ -20,6 +26,10 @@ from .sources import ADAPTERS, Ctx, apply_region, ctx_for
 
 log = logging.getLogger(__name__)
 _run_lock = threading.Lock()
+
+# Delivery hour (IST, "YYYY-MM-DD HH") -> prefetched search, and a flag set once it is ready.
+_prefetched: dict[str, dict] = {}
+_prefetch_ready: dict[str, threading.Event] = {}
 
 
 def fetch_company(c: dict, ctx: Ctx) -> SourceResult:
@@ -125,43 +135,112 @@ def deliver(user: dict, results: list[SourceResult], send_email: bool, mark_seen
         return {"user": user["email"], "status": "failed", "message": str(e)}
 
 
+def _search(users: list[dict], only: list[str] | None = None) -> dict:
+    """Fetch every company once for the union of these users' roles."""
+    all_settings = [store.user_settings(u) for u in users]
+    roles = sorted({r for s in all_settings for r in s["roles"]})
+    max_age = max(int(s["max_age_days"]) for s in all_settings)
+    companies = store.pipeline_companies()
+    if only:
+        wanted = {o.lower() for o in only}
+        companies = [c for c in companies if c["name"].lower() in wanted]
+    ctx = Ctx(roles=roles, title_ok=build_title_matcher(roles, []), http=Http(), max_age_days=max_age)
+    started = time.monotonic()
+    results = fetch_all(companies, ctx)
+    seconds = time.monotonic() - started
+    if not only:
+        store.record_source_health(
+            [{"company": r.company, "found": len(r.jobs), "error": r.error} for r in results])
+        analytics.record("fetch", ms=int(seconds * 1000), meta=f"{len(companies)} companies")
+    log.info("searched %d companies for %d user(s) in %.0fs", len(companies), len(users), seconds)
+    return {"results": results, "roles": set(roles), "max_age": max_age}
+
+
+def _runnable(user_ids: list[int] | None) -> list[dict]:
+    # Accounts without roles (still onboarding) have nothing to search for, so they're skipped.
+    return [u for u in store.all_users() if (user_ids is None or u["id"] in user_ids)
+            and store.user_settings(u)["roles"]]
+
+
 def run(user_ids: list[int] | None = None, send_email: bool = True, mark_seen: bool | None = None,
         only: list[str] | None = None, wait: bool = False) -> list[dict] | dict:
     if not _run_lock.acquire(blocking=wait):
         return {"status": "busy", "message": "A run is already in progress"}
     try:
-        # Accounts without roles (still onboarding) have nothing to search for, so they're skipped.
-        users = [u for u in store.all_users() if (user_ids is None or u["id"] in user_ids)
-                 and store.user_settings(u)["roles"]]
+        users = _runnable(user_ids)
         if not users:
             return {"status": "skipped", "message": "No users to run for (create an account first)"}
-        all_settings = [store.user_settings(u) for u in users]
-        roles = sorted({r for s in all_settings for r in s["roles"]})
-        companies = store.pipeline_companies()
-        if only:
-            wanted = {o.lower() for o in only}
-            companies = [c for c in companies if c["name"].lower() in wanted]
-        ctx = Ctx(roles=roles, title_ok=build_title_matcher(roles, []), http=Http(),
-                  max_age_days=max(int(s["max_age_days"]) for s in all_settings))
-
-        results = fetch_all(companies, ctx)
-        if not only:
-            store.record_source_health(
-                [{"company": r.company, "found": len(r.jobs), "error": r.error} for r in results])
+        results = _search(users, only)["results"]
         return [deliver(u, results, send_email, mark_seen) for u in users]
     finally:
         _run_lock.release()
         persist.safe_sync()  # don't wait for the periodic sync to save fresh history
 
 
-def run_scheduled() -> None:
-    """Called hourly; runs for every user whose daily hour (IST) is now."""
-    hour = datetime.now(IST).hour
-    due = [u["id"] for u in store.all_users()
-           if store.user_settings(u).get("daily_email", True) and int(store.user_settings(u)["run_hour"]) == hour]
-    if due:
-        log.info("scheduled run for users %s", due)
-        run(user_ids=due, wait=True)  # never skip the daily email because a manual run is busy
+def _due(hour: int) -> list[int]:
+    """Users whose daily email is on and due at this IST hour."""
+    return [u["id"] for u in _runnable(None)
+            if store.user_settings(u).get("daily_email", True) and int(store.user_settings(u)["run_hour"]) == hour]
+
+
+def _slot(at: datetime) -> str:
+    return at.astimezone(IST).strftime("%Y-%m-%d %H")
+
+
+def prefetch_next_hour(now: datetime | None = None) -> None:
+    """Runs config.PREFETCH_MINUTES before each hour: search for the users due at the next hour, so that
+    deliver_scheduled can email them the moment the hour starts."""
+    now = (now or datetime.now(IST)).astimezone(IST)
+    target = now.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
+    slot = _slot(target)
+    due = _due(target.hour)
+    if not due:
+        return
+    ready = _prefetch_ready.setdefault(slot, threading.Event())
+    try:
+        with _run_lock:  # waits for a manual run that is still going
+            log.info("prefetching %s IST for users %s", slot, due)
+            _prefetched[slot] = _search(_runnable(due))
+    except Exception:
+        log.exception("prefetch for %s failed; delivery will search again", slot)
+    finally:
+        ready.set()
+
+
+def deliver_scheduled(now: datetime | None = None) -> None:
+    """Runs on the hour: email every user due now, using the search prefetched for this hour."""
+    now = (now or datetime.now(IST)).astimezone(IST)
+    slot = _slot(now)
+    for stale in [k for k in {*_prefetched, *_prefetch_ready} if k < slot]:  # e.g. a missed delivery
+        _prefetched.pop(stale, None)
+        _prefetch_ready.pop(stale, None)
+    due = _due(now.hour)
+    pending = _prefetch_ready.get(slot)
+    if pending and not pending.is_set():
+        log.warning("search for %s IST is still running; emails will go out when it finishes", slot)
+        pending.wait(timeout=3600)
+    _prefetch_ready.pop(slot, None)
+    found = _prefetched.pop(slot, None)
+    if not due:
+        return
+    covered = []
+    if found:
+        for u in _runnable(due):
+            s = store.user_settings(u)
+            if set(s["roles"]) <= found["roles"] and int(s["max_age_days"]) <= found["max_age"]:
+                covered.append(u)
+    if covered:
+        log.info("delivering %s IST to users %s", slot, [u["id"] for u in covered])
+        with _run_lock:
+            try:
+                for u in covered:
+                    deliver(u, found["results"], send_email=True, mark_seen=None)
+            finally:
+                persist.safe_sync()
+    rest = [uid for uid in due if uid not in {u["id"] for u in covered}]
+    if rest:  # nothing prefetched, or the user changed roles / joined after the search
+        log.info("no prefetched search for users %s at %s IST; searching now", rest, slot)
+        run(user_ids=rest, wait=True)  # never skip the daily email because a manual run is busy
 
 
 def is_running() -> bool:

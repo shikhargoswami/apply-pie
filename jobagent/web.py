@@ -25,13 +25,13 @@ from starlette.middleware.sessions import SessionMiddleware
 from . import analytics, emails, fmt, housekeeping, persist, store
 from .auth import (gate_limiter, hash_password, login_limiter, password_stamp, read_reset_token, reset_limiter,
                    reset_token, session_secret, signup_open, verify_password)
-from .config import (APP_ENV, APP_NAME, APP_VERSION, POPULAR_ROLES, REPORTS_DIR, SITE_URL, access_codes,
+from .config import (APP_ENV, APP_NAME, APP_VERSION, POPULAR_ROLES, PREFETCH_MINUTES, REPORTS_DIR, SITE_URL, access_codes,
                      private_mode)
 from .detect import count_matching, describe, verify_company
 from .housekeeping import REPORT_DAYS
 from .mailer import send_report, mail_configured
 from .models import Job
-from .pipeline import is_running, run, run_scheduled
+from .pipeline import deliver_scheduled, is_running, prefetch_next_hour, run
 from .report import referral_message
 
 log = logging.getLogger(__name__)
@@ -71,8 +71,11 @@ async def lifespan(_app):
                       replace_existing=True, misfire_grace_time=3600, coalesce=True)
     threading.Thread(target=housekeeping.safe_cleanup, daemon=True).start()
     if os.environ.get("RUN_SCHEDULER", "1") == "1":
-        # Hourly tick; each user is run at their own chosen hour (IST).
-        scheduler.add_job(run_scheduled, CronTrigger(minute=0), id="hourly", replace_existing=True,
+        # Each user is emailed exactly at their chosen hour (IST): the search for that hour starts
+        # PREFETCH_MINUTES early, and the emails go out on the hour.
+        scheduler.add_job(prefetch_next_hour, CronTrigger(minute=60 - PREFETCH_MINUTES), id="prefetch",
+                          replace_existing=True, misfire_grace_time=600, coalesce=True)
+        scheduler.add_job(deliver_scheduled, CronTrigger(minute=0), id="hourly", replace_existing=True,
                           misfire_grace_time=1800, coalesce=True)
     if scheduler.get_jobs():
         if not scheduler.running:

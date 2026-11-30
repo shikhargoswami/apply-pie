@@ -23,7 +23,7 @@ from urllib.parse import urlparse
 
 from . import store
 from .auth import session_secret
-from .config import APP_ENV, APP_VERSION, DATA_DIR
+from .config import APP_ENV, APP_VERSION, DATA_DIR, PREFETCH_MINUTES
 
 # Kinds sent by the browser (everything else is recorded server-side).
 CLIENT_EVENTS = {"copy_referral", "open_job"}  # logged-in users
@@ -44,7 +44,7 @@ PROBE_RE = re.compile(r"(^|/)\.(?!well-known/)|\.(php\d?|aspx?|jsp|cgi|env|bak|o
 # only drops the scanner's own day.
 HUMAN = "visitor NOT IN (SELECT visitor FROM events WHERE kind='probe' AND visitor IS NOT NULL)"
 # Kinds that are request logs rather than product events.
-LOG_KINDS = {"view", "req", "gate_view", "probe"}
+LOG_KINDS = {"view", "req", "gate_view", "probe", "fetch"}
 IST_SHIFT = "'+5 hours', '+30 minutes'"  # SQLite modifiers: bucket days in India time
 LANDING_SECTIONS = [("hero", "Hero"), ("how", "How it works"), ("early", "Why timing matters"), ("why", "Why Apply Pie"),
                     ("companies", "Companies"), ("compare", "Job boards vs us"), ("numbers", "Numbers"), ("faq", "FAQ"),
@@ -350,8 +350,9 @@ def metrics(days: int = 30) -> dict:
 
         delivered_rows = con.execute("SELECT priority, relocation FROM user_jobs WHERE emailed_at>=?", (s,)).fetchall()
         runs = con.execute("SELECT status, started_at, finished_at, message FROM runs WHERE started_at>=?", (s,)).fetchall()
-        durations = [int((datetime.fromisoformat(r["finished_at"]) - datetime.fromisoformat(r["started_at"]))
-                         .total_seconds()) for r in runs if r["finished_at"] and r["started_at"]]
+        # How long searching every company takes (runs only time the per-user delivery after it).
+        durations = [r[0] // 1000 for r in con.execute("SELECT ms FROM events WHERE kind='fetch' AND ts>=? "
+                                                         "AND ms IS NOT NULL", (s,))]
         last_run = con.execute("SELECT started_at, finished_at FROM runs WHERE finished_at IS NOT NULL "
                                "ORDER BY id DESC LIMIT 1").fetchone()
 
@@ -433,7 +434,9 @@ def metrics(days: int = 30) -> dict:
             "runs": dict(run_status), "runs_total": len(runs),
             "run_median_s": int(statistics.median(durations)) if durations else None,
             "run_max_s": max_run,
-            "run_budget_pct": _pct(max_run, 3600) if max_run else None,  # a run must finish inside its hour
+            # The search must finish inside its head start, or that hour's emails go out late.
+            "run_budget_pct": _pct(max_run, PREFETCH_MINUTES * 60) if max_run else None,
+            "prefetch_min": PREFETCH_MINUTES,
             "last_run_s": int((datetime.fromisoformat(last_run["finished_at"])
                                - datetime.fromisoformat(last_run["started_at"])).total_seconds()) if last_run else None,
             "p50_ms": _percentile(all_ms, 50), "p95_ms": _percentile(all_ms, 95),
@@ -460,12 +463,14 @@ def signals(m: dict) -> list[tuple[str, str, str]]:
     out, k, sy = [], m["kpis"], m["system"]
     if sy["run_budget_pct"] is not None:
         if sy["run_budget_pct"] > 80:
-            out.append(("error", "Searches are close to the 1-hour limit",
-                        f"The longest search took {sy['run_budget_pct']}% of its hour. Move searches to a worker or a "
-                        "bigger server before adding more companies."))
+            out.append(("error", "Searches barely fit before the email hour",
+                        f"The longest search took {sy['run_budget_pct']}% of its {sy['prefetch_min']}-minute head start; "
+                        "past 100% that hour's emails go out late. Move searches to a worker or a bigger server "
+                        "before adding more companies."))
         elif sy["run_budget_pct"] > 50:
-            out.append(("warn", "Searches use over half their hour",
-                        f"Longest search: {sy['run_budget_pct']}% of the hour. Plan capacity before adding many companies."))
+            out.append(("warn", "Searches use over half their head start",
+                        f"Longest search: {sy['run_budget_pct']}% of the {sy['prefetch_min']} minutes searches get before "
+                        "each email hour. Plan capacity before adding many companies."))
     if sy["mem_available_mb"] is not None and sy["mem_available_mb"] < 200:
         out.append(("warn", "Low free memory", f"{sy['mem_available_mb']} MB free. A larger VM (e.g. Ampere A1) helps."))
     if sy["disk_used_pct"] is not None and sy["disk_used_pct"] > 80:
