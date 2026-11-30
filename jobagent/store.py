@@ -360,12 +360,6 @@ def recent_runs(uid: int, limit: int = 15) -> list[dict]:
     return out
 
 
-def run_report_owner(report: str) -> int | None:
-    with connect() as con:
-        r = con.execute("SELECT user_id FROM runs WHERE report=?", (report,)).fetchone()
-        return r["user_id"] if r else None
-
-
 def mark_stale_runs_failed() -> None:
     """A run left 'running' means the process died mid-run (e.g. a redeploy)."""
     with connect() as con:
