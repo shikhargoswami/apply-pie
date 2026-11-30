@@ -1,0 +1,111 @@
+"""Scheduled emails go out exactly on the hour: the search runs ahead of time and is delivered at :00."""
+from datetime import datetime
+
+import pytest
+
+from jobagent import analytics, pipeline
+from jobagent.config import PREFETCH_MINUTES
+from jobagent.auth import hash_password
+from jobagent.models import SourceResult
+from jobagent.report import IST
+
+AT_1815 = datetime(2026, 12, 1, 18, 15, tzinfo=IST)
+AT_1900 = datetime(2026, 12, 1, 19, 0, tzinfo=IST)
+
+
+@pytest.fixture
+def calls(db, monkeypatch):
+    """Record searches and deliveries instead of hitting careers sites or sending email."""
+    pipeline._prefetched.clear()
+    pipeline._prefetch_ready.clear()
+    seen = {"fetch": [], "deliver": []}
+
+    def fake_fetch(companies, ctx):
+        result = [SourceResult("Acme", "greenhouse", [])]
+        seen["fetch"].append((ctx.roles, result))
+        return result
+
+    monkeypatch.setattr(pipeline, "fetch_all", fake_fetch)
+    monkeypatch.setattr(pipeline, "deliver", lambda u, results, send_email, mark_seen:
+                        seen["deliver"].append((u["id"], results)))
+    return seen
+
+
+def _user(db, email, hour, roles=("Product Manager",)):
+    uid = db.create_user(email, hash_password("secret123"), "")
+    db.save_user_settings(uid, {"roles": list(roles), "run_hour": hour, "onboarded": True})
+    return uid
+
+
+def test_search_runs_ahead_and_is_delivered_on_the_hour(db, calls):
+    a, b = _user(db, "a@example.com", 19), _user(db, "b@example.com", 19, ["Data Analyst"])
+    _user(db, "c@example.com", 20)                                  # a later hour: not searched yet
+    pipeline.prefetch_next_hour(AT_1815)
+    assert len(calls["fetch"]) == 1 and not calls["deliver"]        # searched once for both, nothing sent
+    assert sorted(calls["fetch"][0][0]) == ["Data Analyst", "Product Manager"]
+    pipeline.deliver_scheduled(AT_1900)
+    assert len(calls["fetch"]) == 1                                 # no second search at 19:00
+    prefetched = calls["fetch"][0][1]
+    assert sorted(uid for uid, _ in calls["deliver"]) == [a, b]
+    assert all(results is prefetched for _, results in calls["deliver"])
+    assert not pipeline._prefetched                                 # used once, then dropped
+
+
+def test_delivery_searches_itself_when_nothing_was_prefetched(db, calls):
+    a = _user(db, "a@example.com", 19)                              # e.g. the server restarted at 18:30
+    pipeline.deliver_scheduled(AT_1900)
+    assert len(calls["fetch"]) == 1 and [uid for uid, _ in calls["deliver"]] == [a]
+
+
+def test_changes_after_the_search_still_get_a_correct_email(db, calls):
+    a = _user(db, "a@example.com", 19)
+    pipeline.prefetch_next_hour(AT_1815)
+    db.save_user_settings(a, {"roles": ["Sales"]})                  # a role the early search didn't cover
+    late = _user(db, "late@example.com", 19)                        # moved to 19:00 after the search
+    pipeline.deliver_scheduled(AT_1900)
+    assert len(calls["fetch"]) == 2 and calls["fetch"][1][0] == ["Sales"]  # fresh search only for the new role
+    delivered = dict(calls["deliver"])
+    assert delivered[late] is calls["fetch"][0][1]                  # already covered by the early search
+    assert delivered[a] is calls["fetch"][1][1]
+
+
+def test_nobody_due_means_no_search(db, calls):
+    _user(db, "a@example.com", 8)
+    db.save_user_settings(_user(db, "off@example.com", 19), {"daily_email": False})
+    pipeline.prefetch_next_hour(AT_1815)
+    pipeline.deliver_scheduled(AT_1900)
+    assert not calls["fetch"] and not calls["deliver"]
+
+
+def test_search_time_is_measured_for_the_admin_dashboard(db, calls):
+    _user(db, "a@example.com", 19)
+    pipeline.prefetch_next_hour(AT_1815)
+    analytics.flush()
+    m = analytics.metrics(7)
+    assert m["system"]["run_median_s"] == 0 and m["system"]["prefetch_min"] == PREFETCH_MINUTES
+    assert not {f["name"] for f in m["feature_use"]} & {"fetch"}
+
+
+def test_a_slow_search_is_waited_for_not_repeated(db, calls, monkeypatch):
+    import threading
+    a = _user(db, "a@example.com", 19)
+    release, started = threading.Event(), threading.Event()
+    fake = pipeline.fetch_all
+
+    def slow_fetch(companies, ctx):                                 # still searching when 19:00 arrives
+        started.set()
+        release.wait(5)
+        return fake(companies, ctx)
+
+    monkeypatch.setattr(pipeline, "fetch_all", slow_fetch)
+    early = threading.Thread(target=pipeline.prefetch_next_hour, args=(AT_1815,))
+    early.start()
+    started.wait(5)
+    on_time = threading.Thread(target=pipeline.deliver_scheduled, args=(AT_1900,))
+    on_time.start()
+    on_time.join(0.3)
+    assert on_time.is_alive() and not calls["deliver"]              # waiting for the search, not starting another
+    release.set()
+    early.join(5)
+    on_time.join(5)
+    assert len(calls["fetch"]) == 1 and [uid for uid, _ in calls["deliver"]] == [a]

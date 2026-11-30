@@ -55,6 +55,11 @@ DEFAULT_MESSAGE = (
 )
 
 # Shown as quick picks in onboarding and on the landing page; any role can be typed.
+# Scheduled searches start this many minutes before each user's email hour, so the email goes out
+# exactly on the hour. A full search of every company takes 15-30 minutes on the production VM;
+# the admin dashboard warns when it gets close to this.
+PREFETCH_MINUTES = 45
+
 POPULAR_ROLES = ["Software Engineer", "Product Manager", "Data Analyst", "Data Scientist", "Business Analyst",
                  "Product Designer", "DevOps Engineer", "Marketing Manager", "Program Manager", "Sales"]
 
