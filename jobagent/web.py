@@ -30,7 +30,7 @@ from .detect import count_matching, describe, verify_company
 from .housekeeping import REPORT_DAYS
 from .mailer import send_report, mail_configured
 from .models import Job
-from .pipeline import deliver_scheduled, is_running, prefetch_next_hour, run
+from .pipeline import deliver_scheduled, is_running_for, prefetch_next_hour, run
 from .report import referral_message
 
 log = logging.getLogger(__name__)
@@ -203,8 +203,8 @@ def back(path: str) -> RedirectResponse:
 def render(request: Request, name: str, user: dict | None, **ctx):
     msg = request.session.pop("flash", None)
     base = {"user": user, "flash": msg, "tab": name.split(".")[0], "smtp_ok": mail_configured(),
-            "running": is_running(), "app_name": APP_NAME, "app_env": APP_ENV, "app_version": APP_VERSION,
-            "site_url": SITE_URL, "private": private_mode()}
+            "running": bool(user) and is_running_for(user["id"]), "app_name": APP_NAME, "app_env": APP_ENV,
+            "app_version": APP_VERSION, "site_url": SITE_URL, "private": private_mode()}
     if user:
         base["notifications"] = store.unread_notifications(user["id"])
         base["s"] = store.user_settings(user)
@@ -506,10 +506,12 @@ def mark_applied(job_id: int, request: Request, applied: bool = Form(True), user
 
 @app.post("/run")
 def run_now(request: Request, email: bool = Form(True), user=Depends(current_user)):
-    if is_running():
-        flash(request, "A search is already running. Try again in a few minutes.", "error")
+    if is_running_for(user["id"]):
+        flash(request, "Your search is already running. This page updates automatically.", "error")
     else:
-        threading.Thread(target=run, kwargs={"user_ids": [user["id"]], "send_email": email}, daemon=True).start()
+        # wait=True: if someone else's search is running, this one queues behind it (and usually reuses it).
+        threading.Thread(target=run, kwargs={"user_ids": [user["id"]], "send_email": email, "wait": True},
+                         daemon=True).start()
         analytics.event(request, "search_now" if email else "preview", user["id"])
         flash(request, "Search started. It can take up to 30 minutes; this page refreshes automatically.")
     return back("/jobs")

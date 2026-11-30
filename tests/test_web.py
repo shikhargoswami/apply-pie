@@ -139,3 +139,28 @@ def test_changing_login_email_needs_the_password(client, db):
     assert db.get_user_by_email("a@example.com")["name"] == "Renamed"
     client.post("/account", data={"name": "A", "email": "new@example.com", "password": "secret123"})
     assert db.get_user_by_email("new@example.com")
+
+
+def test_only_the_person_searching_sees_the_search_running(client, db, monkeypatch):
+    import time
+    from jobagent import pipeline
+    signup(client, email="a@example.com")
+    a = db.get_user_by_email("a@example.com")["id"]
+    client.post("/logout")
+    signup(client, email="b@example.com")
+    b = db.get_user_by_email("b@example.com")["id"]
+    monkeypatch.setattr(pipeline, "_running_for", {a})                 # A's search is running
+    page = client.get("/jobs").text
+    assert "A search is running" not in page and 'http-equiv="refresh"' not in page and "Searching" not in page
+
+    fetched = []
+    monkeypatch.setattr(pipeline, "fetch_all", lambda companies, ctx: fetched.append(ctx.roles) or [])
+    with pipeline._run_lock:                                           # B clicks "Search now" meanwhile
+        r = client.post("/run", data={"email": "false"}, follow_redirects=False)
+        assert r.status_code == 303 and pipeline.is_running_for(b)    # queued, not refused
+        assert "A search is running" in client.get("/jobs").text
+    for _ in range(100):                                               # runs once A's search frees the lock
+        if not pipeline.is_running_for(b):
+            break
+        time.sleep(0.05)
+    assert fetched and not pipeline.is_running_for(b)
