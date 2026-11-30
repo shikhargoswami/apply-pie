@@ -6,7 +6,7 @@
 [docs/product-overview.md](docs/product-overview.md)
 
 Apply Pie is a job-discovery service for **any role**: engineering, product, data, design, marketing, sales,
-operations and more. Every day it checks the **official careers sites** of 118 companies in India and abroad. It
+operations and more. Every day it checks the **official careers sites** of 221 companies in India and abroad. It
 keeps only **new** jobs that match the user's roles and experience (nothing already sent is ever repeated) and
 sends them at their chosen time (default **7 PM IST**). They arrive as an email with an Excel sheet and as a
 shortlist on the website:
