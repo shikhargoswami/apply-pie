@@ -25,7 +25,7 @@ class _Blank(dict):
 
 def referral_message(job: Job, s: dict) -> str:
     years = s["years_experience"]
-    return s["message_template"].format_map(_Blank(
+    values = _Blank(
         referrer="[Name]",
         role=job.title,
         company=job.company,
@@ -37,7 +37,11 @@ def referral_message(job: Job, s: dict) -> str:
         experience_summary=s.get("experience_summary", ""),
         as_title=f" as a {s['current_title']}" if s.get("current_title") else "",
         summary=f", where I {s['experience_summary']}" if s.get("experience_summary") else "",
-    ))
+    )
+    try:
+        return s["message_template"].format_map(values)
+    except (ValueError, IndexError):  # a typo like "{name" or "{}" in a user's own template
+        return s["message_template"]
 
 
 def write_excel(jobs: list[Job], results: list[SourceResult], path: Path) -> Path:

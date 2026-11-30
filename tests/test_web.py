@@ -116,3 +116,26 @@ def test_production_title_has_no_environment_label(client, monkeypatch):
     client.post("/logout")
     title = client.get("/login").text.split("<title>")[1].split("</title>")[0]
     assert title == "Apply Pie"
+
+
+def test_settings_are_cleaned_like_onboarding(client, db):
+    signup(client)
+    roles = ", ".join(f"Role {i}" for i in range(20)) + ", role 1"
+    client.post("/settings", data={"roles": roles, "years_experience": "-3", "message_template": "Hi {role",
+                                   "max_age_days": "-5", "tolerance_months": "99"})
+    s = db.user_settings(db.get_user_by_email("a@example.com"))
+    assert s["roles"] == [f"Role {i}" for i in range(8)]               # capped, de-duplicated
+    assert (s["years_experience"], s["max_age_days"], s["tolerance_months"]) == (0, 1, 24)
+    assert client.get("/jobs").status_code == 200                       # the broken template doesn't break the page
+    client.post("/settings", data={"roles": " , ", "years_experience": "2", "message_template": "x"})
+    assert db.user_settings(db.get_user_by_email("a@example.com"))["roles"] == s["roles"]  # empty roles refused
+
+
+def test_changing_login_email_needs_the_password(client, db):
+    signup(client)
+    client.post("/account", data={"name": "A", "email": "thief@example.com"})
+    assert db.get_user_by_email("thief@example.com") is None
+    client.post("/account", data={"name": "Renamed", "email": "a@example.com"})          # name only: no password needed
+    assert db.get_user_by_email("a@example.com")["name"] == "Renamed"
+    client.post("/account", data={"name": "A", "email": "new@example.com", "password": "secret123"})
+    assert db.get_user_by_email("new@example.com")

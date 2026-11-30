@@ -18,6 +18,7 @@ def calls(db, monkeypatch):
     """Record searches and deliveries instead of hitting careers sites or sending email."""
     pipeline._prefetched.clear()
     pipeline._prefetch_ready.clear()
+    monkeypatch.setattr(pipeline, "_last", None)
     seen = {"fetch": [], "deliver": []}
 
     def fake_fetch(companies, ctx):
@@ -109,3 +110,14 @@ def test_a_slow_search_is_waited_for_not_repeated(db, calls, monkeypatch):
     early.join(5)
     on_time.join(5)
     assert len(calls["fetch"]) == 1 and [uid for uid, _ in calls["deliver"]] == [a]
+
+
+def test_a_recent_search_is_reused_instead_of_crawling_again(db, calls):
+    a, b = _user(db, "a@example.com", 19), _user(db, "b@example.com", 20)
+    pipeline.prefetch_next_hour(AT_1815)                            # crawls for a
+    pipeline.prefetch_next_hour(datetime(2026, 12, 1, 19, 15, tzinfo=IST))  # b wants the same role: reused
+    pipeline.run(user_ids=[a], wait=True)                           # "Search now": reused too
+    assert len(calls["fetch"]) == 1
+    pipeline._last["at"] -= pipeline.REUSE_MINUTES * 60             # two hours later it's too old
+    pipeline.run(user_ids=[b], wait=True)
+    assert len(calls["fetch"]) == 2

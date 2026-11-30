@@ -14,6 +14,8 @@
     <form method="post" action="/account" class="stack">
       <div><label for="n">Name</label><input id="n" name="name" value="{{ user.name or '' }}" autocomplete="name"></div>
       <div><label for="e">Login email</label><input id="e" name="email" type="email" value="{{ user.email }}" autocomplete="email" required></div>
+      <div><label for="acc-pw">Current password</label><input id="acc-pw" name="password" type="password" autocomplete="current-password">
+        <div class="hint">Needed only to change your login email.</div></div>
       <div><button class="btn">Save</button></div>
     </form>
     <div class="divider">Email delivery</div>

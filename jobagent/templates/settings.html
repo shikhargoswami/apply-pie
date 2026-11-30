@@ -8,10 +8,10 @@
     <div class="grid">
       <div class="span-2"><label for="roles">Job roles</label><input id="roles" name="roles" value="{{ s.roles|join(', ') }}" required>
         <div class="hint">Comma separated, e.g. Software Engineer, Data Analyst. Titles containing these words match.</div></div>
-      <div><label for="years">Your years of experience</label><input id="years" name="years_experience" type="number" step="0.5" min="0" value="{{ "%g"|format(s.years_experience|float) }}" required></div>
+      <div><label for="years">Your years of experience</label><input id="years" name="years_experience" type="number" step="0.5" min="0" max="40" value="{{ "%g"|format(s.years_experience|float) }}" required></div>
       <div><label for="tol">Experience tolerance (months)</label><input id="tol" name="tolerance_months" type="number" min="0" max="24" value="{{ s.tolerance_months }}">
         <div class="hint">±{{ s.tolerance_months }} months around your experience</div></div>
-      <div><label for="age">Ignore jobs older than (days)</label><input id="age" name="max_age_days" type="number" min="1" value="{{ s.max_age_days }}"></div>
+      <div><label for="age">Ignore jobs older than (days)</label><input id="age" name="max_age_days" type="number" min="1" max="90" value="{{ s.max_age_days }}"></div>
     </div>
     <div style="margin-top:18px"><label class="switch"><input type="checkbox" name="include_unknown_experience" value="true" {% if s.include_unknown_experience %}checked{% endif %}>
       <span>Include jobs that don't state experience<small>More results, but some may not fit your level.</small></span></label></div>

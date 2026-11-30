@@ -1,5 +1,5 @@
 # Playwright image ships Chromium + all system libs; version matches requirements.txt
-FROM mcr.microsoft.com/playwright/python:v1.48.0-jammy
+FROM mcr.microsoft.com/playwright/python:v1.65.2-jammy
 
 WORKDIR /app
 ENV PYTHONUNBUFFERED=1 TZ=Asia/Kolkata JOBAGENT_DATA_DIR=/app/data
