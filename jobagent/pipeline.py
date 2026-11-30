@@ -37,6 +37,9 @@ _prefetch_ready: dict[str, threading.Event] = {}
 # the cost is that a job posted in the meantime arrives in the next day's email.
 REUSE_MINUTES = 120
 _last: dict | None = None
+# Users who asked for a search ("Search now", finishing sign-up) that is queued or running.
+# Only they see "searching"; everyone else can keep using the site normally.
+_running_for: set[int] = set()
 
 
 def fetch_company(c: dict, ctx: Ctx) -> SourceResult:
@@ -189,16 +192,21 @@ def _runnable(user_ids: list[int] | None) -> list[dict]:
 
 def run(user_ids: list[int] | None = None, send_email: bool = True, mark_seen: bool | None = None,
         only: list[str] | None = None, wait: bool = False) -> list[dict] | dict:
-    if not _run_lock.acquire(blocking=wait):
-        return {"status": "busy", "message": "A run is already in progress"}
+    mine = set(user_ids or [])
+    _running_for.update(mine)
     try:
-        users = _runnable(user_ids)
-        if not users:
-            return {"status": "skipped", "message": "No users to run for (create an account first)"}
-        results = _search_or_reuse(users, only)["results"]
-        return [deliver(u, results, send_email, mark_seen) for u in users]
+        if not _run_lock.acquire(blocking=wait):
+            return {"status": "busy", "message": "A run is already in progress"}
+        try:
+            users = _runnable(user_ids)
+            if not users:
+                return {"status": "skipped", "message": "No users to run for (create an account first)"}
+            results = _search_or_reuse(users, only)["results"]
+            return [deliver(u, results, send_email, mark_seen) for u in users]
+        finally:
+            _run_lock.release()
     finally:
-        _run_lock.release()
+        _running_for.difference_update(mine)
 
 
 def _due(hour: int) -> list[int]:
@@ -259,5 +267,5 @@ def deliver_scheduled(now: datetime | None = None) -> None:
         run(user_ids=rest, wait=True)  # never skip the daily email because a manual run is busy
 
 
-def is_running() -> bool:
-    return _run_lock.locked()
+def is_running_for(uid: int) -> bool:
+    return uid in _running_for
