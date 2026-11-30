@@ -54,12 +54,12 @@ DEFAULT_MESSAGE = (
     "Would you be open to referring me? Happy to share my resume. Thank you!"
 )
 
-# Shown as quick picks in onboarding and on the landing page; any role can be typed.
 # Scheduled searches start this many minutes before each user's email hour, so the email goes out
 # exactly on the hour. A full search of every company takes 15-30 minutes on the production VM;
 # the admin dashboard warns when it gets close to this.
 PREFETCH_MINUTES = 45
 
+# Shown as quick picks in onboarding and on the landing page; any role can be typed.
 POPULAR_ROLES = ["Software Engineer", "Product Manager", "Data Analyst", "Data Scientist", "Business Analyst",
                  "Product Designer", "DevOps Engineer", "Marketing Manager", "Program Manager", "Sales"]
 
@@ -76,7 +76,6 @@ DEFAULTS = {
     "experience_summary": "",
     "message_template": DEFAULT_MESSAGE,
     "run_hour": 19,
-    "timezone": "Asia/Kolkata",
     "daily_email": True,
     "include_abroad": True,  # jobs outside India from international companies, only when relocation is offered
     "onboarded": True,  # new accounts start False (store.create_user); older accounts count as onboarded

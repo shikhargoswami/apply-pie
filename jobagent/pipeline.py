@@ -6,7 +6,10 @@ their own filtering, history (never resent), report and email.
 Scheduled emails go out exactly on the hour each user picked: the search for an hour's users
 starts config.PREFETCH_MINUTES earlier (prefetch_next_hour) and the results are delivered at :00
 (deliver_scheduled). If nothing was prefetched (e.g. the server restarted in between), or a
-user's choices changed after the search, delivery falls back to searching right then."""
+user's choices changed after the search, delivery falls back to searching right then.
+
+A full search that finished less than REUSE_MINUTES ago, and covers the users' roles, is reused
+instead of crawling every careers site again (next hour's users, "Search now", new sign-ups)."""
 from __future__ import annotations
 
 import logging
@@ -15,7 +18,7 @@ from concurrent.futures import ThreadPoolExecutor
 import time
 from datetime import datetime, timedelta, timezone
 
-from . import analytics, emails, persist, store
+from . import analytics, emails, store
 from .config import REPORTS_DIR
 from .http import Http
 from .mailer import send_report, mail_configured
@@ -30,6 +33,10 @@ _run_lock = threading.Lock()
 # Delivery hour (IST, "YYYY-MM-DD HH") -> prefetched search, and a flag set once it is ready.
 _prefetched: dict[str, dict] = {}
 _prefetch_ready: dict[str, threading.Event] = {}
+# The latest full search. Reusing it spares the careers sites (and the 1 GB server) a crawl every hour;
+# the cost is that a job posted in the meantime arrives in the next day's email.
+REUSE_MINUTES = 120
+_last: dict | None = None
 
 
 def fetch_company(c: dict, ctx: Ctx) -> SourceResult:
@@ -153,7 +160,25 @@ def _search(users: list[dict], only: list[str] | None = None) -> dict:
             [{"company": r.company, "found": len(r.jobs), "error": r.error} for r in results])
         analytics.record("fetch", ms=int(seconds * 1000), meta=f"{len(companies)} companies")
     log.info("searched %d companies for %d user(s) in %.0fs", len(companies), len(users), seconds)
-    return {"results": results, "roles": set(roles), "max_age": max_age}
+    return {"results": results, "roles": set(roles), "max_age": max_age, "at": time.monotonic()}
+
+
+def _covers(search: dict | None, users: list[dict]) -> bool:
+    """The search looked for every role these users want, as far back as they want."""
+    return bool(search) and all(set(s["roles"]) <= search["roles"] and int(s["max_age_days"]) <= search["max_age"]
+                                for s in map(store.user_settings, users))
+
+
+def _search_or_reuse(users: list[dict], only: list[str] | None = None) -> dict:
+    """Call with _run_lock held."""
+    global _last
+    if not only and _last and time.monotonic() - _last["at"] < REUSE_MINUTES * 60 and _covers(_last, users):
+        log.info("reusing the search from %.0f min ago", (time.monotonic() - _last["at"]) / 60)
+        return _last
+    found = _search(users, only)
+    if not only:
+        _last = found
+    return found
 
 
 def _runnable(user_ids: list[int] | None) -> list[dict]:
@@ -170,11 +195,10 @@ def run(user_ids: list[int] | None = None, send_email: bool = True, mark_seen: b
         users = _runnable(user_ids)
         if not users:
             return {"status": "skipped", "message": "No users to run for (create an account first)"}
-        results = _search(users, only)["results"]
+        results = _search_or_reuse(users, only)["results"]
         return [deliver(u, results, send_email, mark_seen) for u in users]
     finally:
         _run_lock.release()
-        persist.safe_sync()  # don't wait for the periodic sync to save fresh history
 
 
 def _due(hour: int) -> list[int]:
@@ -200,7 +224,7 @@ def prefetch_next_hour(now: datetime | None = None) -> None:
     try:
         with _run_lock:  # waits for a manual run that is still going
             log.info("prefetching %s IST for users %s", slot, due)
-            _prefetched[slot] = _search(_runnable(due))
+            _prefetched[slot] = _search_or_reuse(_runnable(due))
     except Exception:
         log.exception("prefetch for %s failed; delivery will search again", slot)
     finally:
@@ -223,20 +247,12 @@ def deliver_scheduled(now: datetime | None = None) -> None:
     found = _prefetched.pop(slot, None)
     if not due:
         return
-    covered = []
-    if found:
-        for u in _runnable(due):
-            s = store.user_settings(u)
-            if set(s["roles"]) <= found["roles"] and int(s["max_age_days"]) <= found["max_age"]:
-                covered.append(u)
+    covered = [u for u in _runnable(due) if _covers(found, [u])]
     if covered:
         log.info("delivering %s IST to users %s", slot, [u["id"] for u in covered])
         with _run_lock:
-            try:
-                for u in covered:
-                    deliver(u, found["results"], send_email=True, mark_seen=None)
-            finally:
-                persist.safe_sync()
+            for u in covered:
+                deliver(u, found["results"], send_email=True, mark_seen=None)
     rest = [uid for uid in due if uid not in {u["id"] for u in covered}]
     if rest:  # nothing prefetched, or the user changed roles / joined after the search
         log.info("no prefetched search for users %s at %s IST; searching now", rest, slot)

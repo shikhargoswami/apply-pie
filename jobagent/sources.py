@@ -149,9 +149,12 @@ def workday(c: dict, ctx: Ctx) -> list[Job]:
     host, tenant, site = c["host"], c["tenant"], c["site"]
     api = f"https://{host}/wday/cxs/{tenant}/{site}"
     origin = c.get("origin") or f"https://{host}/{site}"
-    max_details = c.get("max_details", 60)
-    seen, jobs, details = set(), [], 0
+    # Detail pages are the slow part. Each role gets its own share, so an early role (roles are
+    # sorted) can't use them all up and leave later roles with nothing.
+    per_role = max(10, c.get("max_details", 60) // max(1, len(ctx.roles)))
+    seen, jobs = set(), []
     for role in ctx.roles:
+        details = 0
         for offset in range(0, c.get("max_results", 200), 20):
             page = ctx.http.post_json(f"{api}/jobs", {"appliedFacets": {}, "limit": 20, "offset": offset,
                                                       "searchText": role}, browser_origin=origin)
@@ -160,11 +163,11 @@ def workday(c: dict, ctx: Ctx) -> list[Job]:
                 path = p.get("externalPath")
                 if not path or path in seen or not ctx.title_ok(p.get("title", "")):
                     continue
-                seen.add(path)
                 if ctx.too_old(parse_relative_posted(p.get("postedOn", ""))):
                     continue
-                if details >= max_details:
+                if details >= per_role:
                     break
+                seen.add(path)
                 details += 1
                 info = ctx.http.get_json(f"{api}{path}", browser_origin=origin).get("jobPostingInfo", {})
                 countries = [(info.get("country") or {}).get("descriptor", ""),
@@ -179,7 +182,7 @@ def workday(c: dict, ctx: Ctx) -> list[Job]:
                                 info.get("jobReqId") or path))
                 if ctx.full(jobs):
                     return jobs
-            if len(postings) < 20:
+            if len(postings) < 20 or details >= per_role:  # no more pages, or this role's share is used
                 break
     return jobs
 

@@ -9,9 +9,12 @@ The first candidate that returns at least one real job wins.
 """
 from __future__ import annotations
 
+import ipaddress
 import logging
 import re
+import socket
 from dataclasses import dataclass, field
+from urllib.parse import urlparse
 
 from . import browser
 from .http import Http
@@ -93,15 +96,29 @@ def slug_guesses(name: str) -> list[dict]:
             + [{"name": name, "ats": "smartrecruiters", "slug": s} for s in sr])
 
 
-def _page_text(http: Http, url: str) -> str:
-    """Raw HTML via plain HTTP, plus the rendered DOM's links (JS-built pages)."""
+def is_public_url(url: str) -> bool:
+    """True only for a real website: never this server, the other containers or the cloud metadata service.
+    shortcut: redirects after the first hop aren't re-checked; the plain fetch only looks for job-board
+    links in the reply, and the headless browser (which shows page text) is limited to admins."""
+    try:
+        u = urlparse(url)
+        if u.scheme not in ("http", "https") or not u.hostname:
+            return False
+        infos = socket.getaddrinfo(u.hostname, u.port or (443 if u.scheme == "https" else 80))
+    except (OSError, ValueError):
+        return False
+    return bool(infos) and all(ipaddress.ip_address(i[4][0].split("%")[0]).is_global for i in infos)
+
+
+def _page_text(http: Http, url: str, allow_browser: bool) -> str:
+    """Raw HTML via plain HTTP, plus the rendered DOM's links (JS-built pages, admins only)."""
     text = ""
     try:
         r = http.request("GET", url, headers={"Accept": "text/html,*/*"})
         text = r.text
     except Exception as e:
         log.info("plain fetch of %s failed: %s", url, e)
-    if not configs_in_text(text, ""):
+    if allow_browser and not configs_in_text(text, ""):
         try:
             text += "\n" + browser.render_links(url)
         except Exception as e:
@@ -120,15 +137,18 @@ def describe(cfg: dict) -> str:
 
 
 def verify_company(name: str, url: str | None, roles: list[str], exclude: list[str],
-                   region: str = "india") -> VerifyResult:
+                   region: str = "india", allow_browser: bool = False) -> VerifyResult:
+    """allow_browser: open the page in headless Chromium (runs unsandboxed in Docker), so admins only."""
+    if url and not is_public_url(url):
+        return VerifyResult(ok=False, message="That address isn't a public website. Paste the company's careers page link.")
     http = Http(retries=1)
     found: list[dict] = []  # from the URL / careers page: trustworthy, used directly
     if url:
         found += configs_in_text(url, name)
         if not found:
-            found += configs_in_text(_page_text(http, url), name)
+            found += configs_in_text(_page_text(http, url, allow_browser), name)
     fallback = ([{"name": name, "ats": "browser", "url": url, "link_pattern": GENERIC_JOB_LINK, "max_jobs": 15}]
-                if url and not configs_in_text(url, name) else [])
+                if url and allow_browser and not configs_in_text(url, name) else [])
 
     sample_ctx = Ctx(roles=[""], title_ok=lambda t: 3 <= len(t.strip()) <= 160, http=http,
                      max_age_days=3650, india_only=False, limit=5)
@@ -166,7 +186,9 @@ def verify_company(name: str, url: str | None, roles: list[str], exclude: list[s
 
     if not result.ok:
         result.message = ("Could not pull any jobs for this company. Tried: " + "; ".join(result.tried[:8])
-                          + ". Try pasting the URL of the page that lists the jobs (or a single job link).")
+                          + ". Try pasting the URL of the page that lists the jobs (or a single job link)."
+                          + ("" if allow_browser or not url else
+                             " Careers pages that only work in a full browser can be added by an admin."))
         return result
 
     result.matching = count_matching({**result.config, "region": region}, roles, exclude, http)

@@ -9,7 +9,7 @@ from dateutil import parser as dateparser
 
 INDIA_RE = re.compile(
     r"\b(india|bengaluru|bangalore|mumbai|pune|hyderabad|chennai|gurgaon|gurugram|noida|"
-    r"delhi|new delhi|ncr|kolkata|ahmedabad|jaipur|kochi|trivandrum|thiruvananthapuram|"
+    r"delhi|new delhi|kolkata|ahmedabad|jaipur|kochi|trivandrum|thiruvananthapuram|"
     r"coimbatore|chandigarh|indore|mohali|vadodara|mysore|mysuru)\b",
     re.I,
 )

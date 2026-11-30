@@ -13,7 +13,6 @@ from urllib.parse import quote, urlparse
 import hmac
 import json
 
-import httpx
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 from fastapi import Depends, FastAPI, Form, HTTPException, Request
@@ -22,7 +21,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import analytics, emails, fmt, housekeeping, persist, store
+from . import analytics, emails, fmt, housekeeping, store
 from .auth import (gate_limiter, hash_password, login_limiter, password_stamp, read_reset_token, reset_limiter,
                    reset_token, session_secret, signup_open, verify_password)
 from .config import (APP_ENV, APP_NAME, APP_VERSION, POPULAR_ROLES, PREFETCH_MINUTES, REPORTS_DIR, SITE_URL, access_codes,
@@ -45,26 +44,11 @@ templates.env.filters["ago"] = fmt.ago
 templates.env.filters["hue"] = fmt.hue
 
 
-def keep_awake() -> None:
-    """Free Hugging Face Spaces sleep after 48h without traffic; ping our public URL."""
-    url = os.environ.get("SELF_URL")
-    if url:
-        try:
-            httpx.get(url.rstrip("/") + "/healthz", timeout=30)
-        except Exception as e:
-            log.info("keep-awake ping failed: %s", e)
-
-
 @asynccontextmanager
 async def lifespan(_app):
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    persist.restore()
     store.init_db()
     store.mark_stale_runs_failed()
-    if persist.enabled():
-        scheduler.add_job(persist.safe_sync, "interval", minutes=3, id="sync", coalesce=True, replace_existing=True)
-    if os.environ.get("SELF_URL"):
-        scheduler.add_job(keep_awake, "interval", hours=4, id="keepawake", coalesce=True, replace_existing=True)
     scheduler.add_job(analytics.safe_flush, "interval", seconds=10, id="analytics", coalesce=True, replace_existing=True)
     # Daily tidy-up at 03:30 IST (reports, old history, database compaction), plus once at startup.
     scheduler.add_job(housekeeping.safe_cleanup, CronTrigger(hour=3, minute=30), id="housekeeping",
@@ -84,7 +68,6 @@ async def lifespan(_app):
     if scheduler.running:
         scheduler.shutdown(wait=False)
     analytics.safe_flush()
-    persist.safe_sync()
 
 
 app = FastAPI(title=APP_NAME, lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
@@ -528,7 +511,7 @@ def run_now(request: Request, email: bool = Form(True), user=Depends(current_use
     else:
         threading.Thread(target=run, kwargs={"user_ids": [user["id"]], "send_email": email}, daemon=True).start()
         analytics.event(request, "search_now" if email else "preview", user["id"])
-        flash(request, "Search started. It takes about 5-8 minutes; this page refreshes automatically.")
+        flash(request, "Search started. It can take up to 30 minutes; this page refreshes automatically.")
     return back("/jobs")
 
 
@@ -587,7 +570,7 @@ def _verify_in_background(cid: int, uid: int) -> None:
     s = store.user_settings(user)
     try:
         r = verify_company(company["name"], company["input_url"], s["roles"], s["exclude_title_keywords"],
-                           region=company["region"] or "india")
+                           region=company["region"] or "india", allow_browser=bool(user["is_admin"]))
     except Exception as e:
         log.exception("verification crashed")
         r = None
@@ -719,12 +702,16 @@ def update_settings(
     run_hour: int = Form(19), include_unknown_experience: bool = Form(False), daily_email: bool = Form(False),
     include_abroad: bool = Form(False), user=Depends(current_user),
 ):
+    clean = _clean_roles(roles)  # same rules as onboarding: every role is searched for, for everyone due that hour
+    if not clean:
+        flash(request, "Add at least one role you're looking for.", "error")
+        return back("/settings")
     store.save_user_settings(user["id"], {
-        "roles": [r.strip() for r in roles.split(",") if r.strip()],
-        "years_experience": years_experience, "email_to": email_to.strip(),
+        "roles": clean,
+        "years_experience": max(0.0, min(40.0, years_experience)), "email_to": email_to.strip(),
         "candidate_name": candidate_name.strip(), "current_title": current_title.strip(),
         "experience_summary": experience_summary.strip(), "message_template": message_template.strip(),
-        "max_age_days": max_age_days, "tolerance_months": tolerance_months,
+        "max_age_days": max(1, min(90, max_age_days)), "tolerance_months": max(0, min(24, tolerance_months)),
         "run_hour": max(0, min(23, run_hour)), "include_unknown_experience": include_unknown_experience,
         "daily_email": daily_email, "include_abroad": include_abroad,
     })
@@ -739,11 +726,15 @@ def account_page(request: Request, user=Depends(current_user)):
 
 
 @app.post("/account")
-def account_update(request: Request, name: str = Form(""), email: str = Form(...), user=Depends(current_user)):
+def account_update(request: Request, name: str = Form(""), email: str = Form(...), password: str = Form(""),
+                   user=Depends(current_user)):
     email = email.strip().lower()
     other = store.get_user_by_email(email)
     if not EMAIL_RE.match(email) or (other and other["id"] != user["id"]):
         flash(request, "That email is invalid or already used.", "error")
+    elif email != user["email"] and not verify_password(password, user["password_hash"]):
+        # The login email is where password resets go, so changing it is as sensitive as the password.
+        flash(request, "Enter your current password to change your login email.", "error")
     else:
         store.update_user(user["id"], name=name.strip(), email=email)
         flash(request, "Account updated.")
