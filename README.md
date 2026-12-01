@@ -21,7 +21,7 @@ analytics on the admin dashboard (`/admin`).
 - **Priority**: P1 = posted < 24h, P2 = 24–48h, P3 = older, P4 = date not shown. The sheet is sorted with the freshest jobs on top.
 - **Experience filter**: your experience must be within **±6 months** of what the job asks for.
   For "2–4 yrs" a 3-year candidate matches. For "3+ yrs" or "minimum 3 yrs" you match only between 2.5 and 3.5 years.
-- **International jobs (relocation only)**: 68 companies abroad that hire from India (Agoda, Delivery Hero, Monzo,
+- **International jobs (relocation only)**: 77 companies abroad that hire from India (Agoda, Delivery Hero, Monzo,
   N26, Trivago, PayPay…) are marked `region: international`. Their jobs outside India are included only when the
   posting offers relocation support or visa sponsorship. "Must be willing to relocate" at your own cost doesn't
   count, nor does "must already have the right to work". These jobs get a ✈ Relocation tag; turn them off in Settings.
@@ -35,9 +35,9 @@ analytics on the admin dashboard (`/admin`).
 | **Jobs** | Jobs sent to you that you haven't applied to. "Mark applied" moves a job to Applied. Run a search now, or preview without emailing. |
 | **Applied** | Your applications, each with a date, status (Applied, Referral requested, Interviewing, Offer, Rejected, Withdrawn) and notes. You can also add applications you found elsewhere. |
 | **Companies** | Every company in the search, its last result, and pause/remove controls. **Add a company** here (see below). |
-| **Settings** | Roles, years of experience, tolerance, email address, daily hour, profile and referral template, plus search history with Excel downloads. |
-| **Account** | Name, login email, password. |
-| **Admin** (admins only) | Analytics: visitors, sign-ups and funnel, engagement and retention, traffic sources, jobs delivered and applied, search time, response times, memory and disk, "what to watch" signals, and user/admin management. Visitors are counted without cookies. |
+| **Settings** | Roles (up to 8), years of experience, tolerance, email address, daily hour, profile and referral template, plus search history with Excel downloads. |
+| **Account** | Name, login email (changing it needs the current password), password. |
+| **Admin** (admins only) | Analytics: visitors, sign-ups and funnel, engagement and retention, traffic sources, jobs delivered and applied, search time, response times, memory and disk, "what to watch" signals, and user/admin management. Visitors are counted without cookies; scanners and visits that stop at the access-code page aren't counted. Search time is shown against its 45-minute head start. |
 
 **Accounts.** The first account becomes the admin. Set `ALLOW_SIGNUP=0` to close sign-up.
 
@@ -45,7 +45,11 @@ analytics on the admin dashboard (`/admin`).
 `.env.prod` / `.env.dev`) or an account to see anything beyond the gate. Security and privacy measures are listed in
 [docs/product-overview.md §11](docs/product-overview.md#11-security-and-privacy).
 Each user has their own settings, emailed-job history, applied list and reports. The company list is shared.
-One search per hour serves every user due at that hour.
+
+**Delivery timing.** A full search takes 15–30 minutes, so it starts 45 minutes before each hour (at :15) for the
+users due at the next hour, and their emails go out exactly on the hour. A search under 2 hours old that covers
+the roles is reused instead of crawling again; a job posted in that window arrives the next day. "Search now" queues
+behind a running search instead of being refused, and only the person who asked sees "search running".
 
 ### Adding a company
 
@@ -54,7 +58,9 @@ One search per hour serves every user due at that hour.
    - the link itself is a hiring-platform board (Workday, Greenhouse, Lever, Ashby, SmartRecruiters, Oracle);
    - the careers page links to one of those platforms (most custom careers pages do);
    - the company name matches a board on Greenhouse, Lever, Ashby or SmartRecruiters;
-   - the careers page can be read directly with headless Chrome.
+   - the careers page can be read directly with headless Chrome (**admins only**: the browser runs unsandboxed).
+
+   The link must be a public website; internal and cloud-metadata addresses are refused.
 3. It then **pulls real jobs** from that source. Results:
    - **Verified**: added to the search from the next run. You get a notification (on the site and by email) with sample job titles and how many current India jobs match your roles.
    - **Confirm**: the match came only from the company's name, which could belong to a different company. Pick the right board from the sample jobs shown and it's added.
@@ -91,7 +97,8 @@ never trimmed.
    built for public listings and rarely sit behind bot protection.
 2. **Behave like a polite browser.** Real browser headers, a delay between requests to the same site, retries with exponential backoff, and `Retry-After` is honoured.
 3. **Fall back to a real headless browser.** If a site answers 401/403/429, the request is replayed from inside a real
-   Chromium page on that careers site. Fully JavaScript-rendered sites (Microsoft, Google, Goldman Sachs, Uber) are read with Chromium directly.
+   Chromium page on that careers site. Fully JavaScript-rendered sites (Microsoft, Google, Goldman Sachs, Uber, and
+   careers pages an admin adds) are read with Chromium directly.
 
 It does not solve CAPTCHAs or log in anywhere. If a site still blocks it, the failure appears in the email and on the Companies tab.
 
@@ -124,7 +131,8 @@ being shipped and backs up the prod database first. It then waits for `/healthz`
 and rolls back automatically if that fails. Accounts and history on the server are never overwritten.
 
 Other commands: `make status`, `make logs-prod`, `make logs-dev`, `make backup` (DB backups are gzip-compressed, newest 10 kept in
-`~/jobagent/data/backups`).
+`~/jobagent/data/backups`), and `make access-report ENV=prod|dev` (who is hitting the site, from a temporary web
+server log kept 7 days; how to switch it off is in `deploy/stack/Caddyfile`).
 
 New server? Edit `deploy/hosts.env`; `deploy/setup-server.sh` installs Docker, firewall rules and swap on the first deploy.
 
@@ -137,15 +145,19 @@ jobagent/
   http.py       polite HTTP client: headers, throttling, retries, browser fallback
   browser.py    headless Chromium helpers
   matching.py   role-title, India-location, experience (±6 months) and date parsing
-  pipeline.py   run: fetch once → per-user filter → dedupe → prioritise → Excel → email
+  pipeline.py   search (early, or reused if < 2 h old) → per-user filter → dedupe → prioritise → Excel → email on the hour
   report.py     Excel sheet + LinkedIn referral message
+  emails.py     email design (daily shortlist, notices)
   mailer.py     SMTP / Brevo email
+  analytics.py  cookie-free analytics + admin dashboard metrics
+  housekeeping.py  daily clean-up of reports, history and the database
+  config.py     defaults, timing constants, built-in company loader
   store.py      SQLite: users, jobs/applications, companies, runs, notifications
   auth.py       password hashing, session secret
-  web.py        FastAPI website + hourly scheduler
+  web.py        FastAPI website + scheduler (search at :15, email at :00)
   templates/    pages (Jobs, Applied, Companies, Settings, Account, login/sign-up)
 config/companies.yaml   built-in list, loaded into the database on first start
 tests/                  pytest suite (offline; never sends email)
-deploy/                 deploy.sh, server stack (compose + Caddy), hosts, DB backup
+deploy/                 deploy.sh, server stack (compose + Caddy), hosts, DB backup, access_report.py
 .github/workflows/      CI: lint, tests, Docker build
 ```

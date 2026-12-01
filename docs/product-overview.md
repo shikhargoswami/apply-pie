@@ -1,9 +1,9 @@
 # Apply Pie: Product Overview
 
 > **Fresh jobs. Before the crowd.** Apply Pie is a job-discovery service for **any role**: engineering, product,
-> data, design, marketing, sales, operations and more. Every day it reads the official careers pages of 118
-> companies in India and abroad. It keeps only new roles that fit the user's role and experience, and sends them at
-> 7 PM, freshest first, each with a referral message ready to send.
+> data, design, marketing, sales, operations and more. Every day it reads the official careers pages of 221
+> companies in India and abroad. It keeps only new roles that fit the user's role and experience, and sends them
+> exactly at the hour each user picks (default 7 PM), freshest first, each with a referral message ready to send.
 
 | | |
 |---|---|
@@ -225,8 +225,8 @@ sentence and one button.
 | **Jobs** | Stats (to apply, fresh, applied, last search); search and filter by freshness or "Abroad"; **copy the referral message**, open the job, mark applied; run a search now or a preview |
 | **Applied** | Counts by status, filters, edit date, status and notes per application, add applications found elsewhere. Statuses: Applied, Referral requested, Interviewing, Offer, Rejected, Withdrawn. |
 | **Companies** | All companies with health dots and an International badge; search and filters; **add a company** (optionally "based abroad"), verified before going live; pause, resume or remove |
-| **Settings** | Roles (any), years of experience, tolerance, max job age, unknown-experience and abroad switches; daily email on/off, time and recipient; referral profile and template with live preview; search history |
-| **Account** | Name, login email, password, "Send test email" |
+| **Settings** | Roles (any, up to 8), years of experience, tolerance, max job age, unknown-experience and abroad switches; daily email on/off, time and recipient; referral profile and template with live preview; search history |
+| **Account** | Name, login email (changing it needs the current password), password, "Send test email" |
 | **Admin** (admins) | The analytics dashboard (§6.5) |
 
 ### 6.5 Admin dashboard (`/admin`, admins only)
@@ -235,15 +235,15 @@ previous period.
 
 | Section | What it answers |
 |---|---|
-| **What to watch** | Plain-language flags: weak landing click-through, sign-up form abandonment, onboarding drop-off, slow time to first email, searches near their 1-hour limit, low memory, full disk, slow pages, errors, failing sources, unsent emails, low sign-up rate, poor retention |
-| **Growth** | Visitors, sign-ups, visitor → sign-up conversion, active users; visitors per day; total accounts |
+| **What to watch** | Plain-language flags: weak landing click-through, sign-up form abandonment, onboarding drop-off, slow time to first email, searches near their 45-minute head start, low memory, full disk, slow pages, errors, failing sources, unsent emails, low sign-up rate, poor retention |
+| **Growth** | Visitors (vulnerability scanners and visits that stop at the private-beta access-code page aren't counted; the page header shows how many were left out), sign-ups, visitor → sign-up conversion, active users; visitors per day; total accounts |
 | **Sign-up funnel** | Visited → opened sign-up → started the form → created account → finished onboarding → first job email → marked applied, with step-to-step conversion |
 | **Engagement** | DAU / WAU / MAU, stickiness, 7-day retention, share of new users who customised their profile |
 | **Landing page & sign-up** | Landing visitors, click-through, roles typed, form completion; scroll depth; sections seen; buttons clicked by position; **roles visitors want** (demand signal for which companies to add); FAQ questions opened |
 | **Activation** | Finished onboarding %, got first jobs % and median hours to them, took an action %, email → site click rate |
 | **Acquisition** | Traffic sources (referrers and `?ref=` / `?utm_source=`), top pages, devices |
 | **Value delivered** | Emails, jobs delivered, applications, apply rate; delivered vs applied per day; freshness and abroad share; application pipeline; feature use; top companies; roles searched; experience levels |
-| **Scale & health** | Search time vs its 1-hour budget, response times per page, errors, memory, disk, database, search outcomes, failing sources |
+| **Scale & health** | Time to search every company vs its 45-minute head start, response times per page, errors, memory, disk, database, search outcomes, failing sources |
 | **Users** | Every account: joined, last seen, roles, jobs delivered and applied; make or remove admins |
 
 The first account is the admin; more can be added from the Users table or with `python -m jobagent admin <email>`.
@@ -266,10 +266,12 @@ one-line summary, so the message reads naturally either way:
 
 ```mermaid
 flowchart LR
-    A[Hourly tick] --> B{Any user due<br/>this hour?}
+    A["45 min before each hour<br/>(e.g. 18:15)"] --> B{Any user due<br/>next hour?}
     B -- no --> Z[Wait]
-    B -- yes --> C[Fetch jobs once from all active companies<br/>for everyone's roles]
-    C --> D[For each user:<br/>role, experience, age, abroad filters]
+    B -- yes --> R{"A search under 2 h old<br/>covers their roles?"}
+    R -- yes --> D
+    R -- no --> C[Fetch jobs once from all active companies<br/>for everyone's roles]
+    C --> D["On the hour (e.g. 19:00), for each user:<br/>role, experience, age, abroad filters"]
     D --> E[Drop jobs already sent<br/>to this user]
     E --> F[Rank P1 → P4,<br/>write referral messages]
     F --> G[Excel + email]
@@ -277,6 +279,12 @@ flowchart LR
     H -- yes --> I[Mark jobs as sent<br/>show on Jobs tab]
     H -- no --> J[Keep them for the next run]
 ```
+
+**On time, every time.** A full search of every company takes 15–30 minutes, so it starts **45 minutes before**
+the hour and the emails go out **on the hour**. If the server restarted in between, or a user changed their roles
+or hour after the early search, those users are searched for again at the hour (their email is then a little late,
+never skipped). A search that finished **less than 2 hours ago** and covers the users' roles is reused instead of
+crawling every site again. This roughly halves the crawls; a job posted in that window arrives the next day.
 
 ### 7.2 The rules
 
@@ -295,8 +303,9 @@ flowchart LR
 Many sites block automated access. Apply Pie works in layers, from the cheapest and most reliable to the heaviest:
 
 1. **Official hiring-platform APIs.** Most careers pages run on a hiring platform. Apply Pie reads the same public
-   job data those pages load: Greenhouse (60 companies), Workday (15), Lever (15), Ashby (12), SmartRecruiters (9),
-   Oracle Recruiting (JPMorgan), plus custom sources for Amazon and Atlassian.
+   job data those pages load: Greenhouse (102 companies), Workday (46), Ashby (34), Lever (20), SmartRecruiters (12),
+   Oracle Recruiting (JPMorgan), plus custom sources for Amazon and Atlassian. On Workday, each role gets its own
+   share of job-detail lookups, so one busy role can't crowd out the others.
 2. **Polite behaviour.** Real browser headers, at least 0.6 s between requests to the same site, retries with
    exponential backoff, and respect for the site's "retry after" signal.
 3. **Real-browser fallback.** If a site refuses (401, 403 or 429), the request is replayed from inside a real
@@ -310,12 +319,14 @@ It never solves CAPTCHAs or logs in. Failures appear in the email's Source Statu
 A new company joins the search **only after Apply Pie has actually pulled real jobs from it**:
 
 1. Is the URL itself a job board (Workday, Greenhouse, Lever, Ashby, SmartRecruiters, Oracle)?
-2. Does the careers page link to one? Checked in the raw page first, then in a real browser.
+2. Does the careers page link to one? Checked in the raw page first, then (for admins) in a real browser.
 3. Does the company name match a board? These matches **need user confirmation**, because a name can belong to a
    different company. The user picks the right one from sample jobs.
-4. Otherwise, read the careers page with headless Chrome.
+4. Otherwise, read the careers page with headless Chrome. **Admins only**: the browser runs without its sandbox,
+   so pages from unknown users never reach it.
 
-The user is notified on the site and by email with sample job titles and how many current jobs match their roles.
+Links must point to a **public website**: addresses inside the server, its network or the cloud metadata service are
+refused. The user is notified on the site and by email with sample job titles and how many current jobs match their roles.
 
 ---
 
@@ -443,7 +454,7 @@ flowchart TB
         C[Caddy<br/>HTTPS, redirects]
         subgraph APP["app container (prod)"]
             WEB[FastAPI website<br/>Jinja pages]
-            SCH[Scheduler<br/>hourly tick]
+            SCH[Scheduler<br/>search :15 · email :00]
             PIPE[Pipeline<br/>fetch → filter → rank → report]
             DET[Company verifier]
             CHR[Headless Chrome<br/>max 2 pages]
@@ -477,29 +488,31 @@ flowchart TB
 | Component | File | Responsibility |
 |---|---|---|
 | Website | `jobagent/web.py`, `templates/`, `static/` | Pages, forms, sessions, notifications, hosting the scheduler |
-| Scheduler | `web.py` (APScheduler) | Hourly tick at :00; runs users whose hour has come |
-| Pipeline | `pipeline.py` | Fetch once for all users' roles, then per-user selection, report, email and history |
+| Scheduler | `web.py` (APScheduler) | At :15, searches for the users due next hour; at :00, emails them |
+| Pipeline | `pipeline.py` | Fetch once for all users' roles (or reuse a search under 2 h old), then per-user selection, report, email and history; tracks whose search is running |
 | Source adapters | `sources.py` | One adapter per platform; turns each into a common `Job` |
 | HTTP client | `http.py` | Headers, per-site throttling, retries, browser fallback |
 | Browser | `browser.py` | Headless Chromium: API calls from inside a page, scraping JS sites |
 | Matching | `matching.py` | Title, India, experience, dates, relocation |
 | Verifier | `detect.py` | Works out how to read a new company and proves it |
-| Reports | `report.py`, `mailer.py` | Excel, referral messages, email (SMTP or Brevo) |
+| Reports | `report.py`, `emails.py`, `mailer.py` | Excel, referral messages, email design, sending (SMTP or Brevo) |
+| Analytics | `analytics.py` | Cookie-free tracking, admin dashboard metrics and signals |
+| Housekeeping | `housekeeping.py` | Daily clean-up of reports, history and the database |
 | Storage | `store.py` | SQLite schema, migrations, queries |
 | Auth | `auth.py` | Password hashing, session secret, sign-up policy |
-| Company list | `config/companies.yaml` | 118 built-in companies, loaded into the database |
+| Company list | `config/companies.yaml` | 221 built-in companies, loaded into the database |
 
 ### 9.3 Daily run: sequence
 
 ```mermaid
 sequenceDiagram
-    participant T as Scheduler (19:00 IST)
+    participant T as Scheduler (18:15 → 19:00 IST)
     participant P as Pipeline
     participant A as Adapters (8 threads)
     participant Br as Browser sources (2 threads)
     participant DB as SQLite
     participant E as Email
-    T->>P: run(users due now)
+    T->>P: 18:15 search for users due at 19:00
     P->>DB: active companies + users' settings
     par API sources
         P->>A: fetch(company, roles)
@@ -508,7 +521,8 @@ sequenceDiagram
     end
     A-->>P: jobs (+ errors per company)
     Br-->>P: jobs
-    P->>DB: record source health
+    P->>DB: record source health, search time
+    Note over T,P: 19:00: deliver the prefetched results
     loop each user
         P->>DB: jobs already sent to user
         P->>P: filter, rank, referral messages
@@ -519,8 +533,10 @@ sequenceDiagram
     end
 ```
 
-**Concurrency:** only one search runs at a time. A scheduled run waits for a manual run to finish rather than
-skipping the day.
+**Concurrency:** only one search runs at a time. A scheduled search waits for a manual one rather than skipping
+the day, and the 19:00 delivery waits for a search that overruns instead of starting another. "Search now" (and the
+first search after sign-up) queues behind a running search instead of being refused, and usually reuses its results.
+Only the person who asked sees "search running"; everyone else keeps using the site normally.
 
 ### 9.4 Data model
 
@@ -594,10 +610,10 @@ admin removed are **not** brought back.
 
 | Item | Today |
 |---|---|
-| Companies | 118 (50 India, 68 international) |
-| Full search time on the server | About 5–15 min. The 68 international companies alone take ~36 s; the JS-only sites are the slow part. |
+| Companies | 221 (144 India, 77 international) |
+| Full search time on the server | About 15–30 min (the 103 companies added on 30 Nov took ~10 min on a laptop). Shown on the admin page against the 45-minute head start. |
 | Memory headroom during a search | ~280 MB free on the 1 GB VM |
-| Users | Designed for tens. Fetching happens once per hour for all due users. |
+| Users | Designed for tens. At most one full crawl every 2 hours, shared by everyone due in that window. |
 | Data | One SQLite file (well under 1 MB today); gzip backups, newest 10 kept. See [Storage](#96-storage-and-housekeeping). |
 
 ### 9.6 Storage and housekeeping
@@ -609,7 +625,8 @@ The server has a small disk and runs unattended, so nothing is allowed to grow w
 | **Excel reports** | Deleted **right after they're emailed**, since the inbox keeps the copy. Previews, and reports whose email failed, are kept **7 days** for download. |
 | **Search history** | Trimmed to **90 days** |
 | **Notifications** | Read ones removed after **30 days**, any after **90 days** |
-| **Analytics events** | Per-request timing rows 30 days; page views, landing and product events 365 days |
+| **Analytics events** | Per-request timing, scanner and access-code-page rows 30 days; page views, landing and product events 365 days |
+| **Web server access log** | Temporary (started 26 Nov 2026 to see who visits): IP, browser, page, kept **7 days**, reset tokens and cookies stripped. Read with `make access-report ENV=prod`; removal steps are in the Caddyfile |
 | **Database** | Compacted (`VACUUM`) after each clean-up |
 | **Emailed-job history** | **Never trimmed**: it's what guarantees a job is never sent twice |
 | **Database backups** | Taken before every production deploy; gzip-compressed, **newest 10** kept |
@@ -622,7 +639,9 @@ The clean-up runs **daily at 03:30 IST** and on every start. Run it by hand with
 ### 9.7 Analytics events
 
 All analytics go to one `events` table (see [§9.4](#94-data-model)). Visitors are counted **without cookies**, as a
-daily-rotating hash of IP + browser + server secret; raw IPs are never stored and bots are ignored. Browser events
+daily-rotating hash of IP + browser + server secret; raw IPs are never stored and bots are ignored. Visits that never
+get past the private-beta access-code page, and anyone who probes for secrets (`/.env`, `/wp-login.php`, `/.git/…`),
+are logged but **left out of every visitor count** for that day. Browser events
 are sent with `navigator.sendBeacon`, are same-site only, and are rate-limited for anonymous visitors (150 per
 visitor per day). Writes are buffered and flushed every 10 seconds.
 
@@ -630,6 +649,9 @@ visitor per day). Writes are buffered and flushed every 10 seconds.
 |---|---|---|---|
 | `view` | Any HTML page view (with timing) | anyone | `ref` = source (referrer or `?ref=` / `?utm_source=`) |
 | `req` | Other requests (forms, downloads), for latency and errors | anyone | – |
+| `gate_view` | The private-beta access-code page (not counted as a visit) | anyone | – |
+| `probe` | A request for a scanner path such as `/.env` (that visitor's day isn't counted) | anyone | – |
+| `fetch` | One full search of every company | system | duration in `ms`, number of companies |
 | `landing_cta` | A call-to-action click on the landing page | visitor | position: `hero`, `final`, `sticky`, `nav-signup`, `footer`… |
 | `role_entered` / `role_chip` | Role typed in a landing form / quick-pick clicked | visitor | the role |
 | `scroll_depth` | Landing scrolled to 25 / 50 / 75 / 100% | visitor | depth |
@@ -674,10 +696,11 @@ flowchart LR
 - `make logs-prod` and `make logs-dev`: follow the logs.
 - `make backup`: on-demand database backup.
 - `make rollback TAG=…`: redeploy an earlier release.
+- `make access-report ENV=prod`: who is hitting the site, from the temporary 7-day web server log.
 - `python -m jobagent cleanup`: run the storage clean-up now.
 
 **Quality:**
-- 64 automated tests and lint checks, run before every push and every deploy.
+- 129 automated tests and lint checks, run before every push and every deploy.
 - GitHub Actions CI (lint, tests, Docker build) runs on every push to `main` and `dev` and on pull requests.
 
 **Code:** https://github.com/shikhargoswami/apply-pie (private). `main` = production, `dev` = integration,
@@ -697,7 +720,8 @@ Both sites run in **private mode** (`PRIVATE_MODE=1`, set per site in `deploy/st
   preview image) aren't served.
 - An **access code** (`ACCESS_CODE` in `.env.prod` / `.env.dev`, several allowed, comma-separated) unlocks the site
   for that browser. **Existing users just log in.**
-- Search engines are told to stay away (`robots.txt: Disallow: /`, `noindex` everywhere) while private.
+- Every page tells search engines not to list it (`noindex` header and tag). `robots.txt` allows crawling on purpose:
+  a crawler that is blocked never reads the `noindex` and can keep the bare address listed.
 - Code attempts are rate-limited (10 per 15 minutes per IP).
 - **Going public later:** set `PRIVATE_MODE` to `"0"` for production and redeploy.
 
@@ -708,21 +732,22 @@ Both sites run in **private mode** (`PRIVATE_MODE=1`, set per site in `deploy/st
 | **Encrypt in transit** | HTTPS everywhere (Caddy + Let's Encrypt), HTTP → HTTPS redirect, HSTS for a year |
 | **Protect credentials** | Passwords stored as PBKDF2-SHA256 (240k rounds, per-user salt); constant-time comparisons |
 | **Stop brute force** | Log-in limited to 8 failures per 15 min per IP and per email; access-code and reset-email requests limited too |
-| **Safe account recovery** | "Forgot password?" sends a signed link that expires in 1 hour and works once (it dies when the password changes); the same answer is shown whether or not an account exists; the reset page never sends its link to other sites; resetting signs out every other device |
+| **Safe account recovery** | Changing the login email (where reset links go) needs the current password. "Forgot password?" sends a signed link that expires in 1 hour and works once (it dies when the password changes); the same answer is shown whether or not an account exists; the reset page never sends its link to other sites; resetting signs out every other device |
 | **Secure sessions** | Signed cookie, HttpOnly, Secure, SameSite=Lax, 30-day expiry; **changing your password signs out every other device**; signed-in pages are never cached |
 | **Block cross-site attacks** | Form posts from other sites are rejected (Origin check); a strict Content-Security-Policy allows only our own scripts, with no inline scripts or handlers; the site can't be framed (clickjacking); no MIME sniffing |
 | **Least privilege** | Each user sees only their own data; report downloads are owner-checked; admin pages are admin-only; nobody can remove their own admin access, and the last admin can't delete their account |
 | **Minimise attack surface** | API docs and schema endpoints are turned off; private mode hides everything else; redirects only go to our own pages |
+| **Safe outgoing requests** | Company links must be public websites (no internal or cloud-metadata addresses); only admins' companies reach the headless browser; Playwright and Chromium kept current |
 | **Keep secrets out of code** | Email password and access codes live only in `.env.*` files on the server (mode 600), never in git; git history was scanned before the first push |
 | **Recoverable** | Database backup before every production deploy; tagged releases with one-command rollback; automatic rollback if a deploy fails its health check |
-| **Verified changes** | 100 automated tests (including security tests) and lint run before every push and deploy; CI on GitHub |
+| **Verified changes** | 129 automated tests (including security tests) and lint run before every push and deploy; CI on GitHub |
 
 ### 11.3 Privacy principles
 
 | Principle | How it's applied |
 |---|---|
 | **Collect the minimum** | Email, optional name, job preferences. No phone, no CV, no location tracking |
-| **No tracking cookies** | One sign-in cookie. Visitors are counted with a daily-rotating hash; **IP addresses are never stored**; bots excluded |
+| **No tracking cookies** | One sign-in cookie. Visitors are counted with a daily-rotating hash, so **visit statistics never store IP addresses**; bots excluded. The temporary web server log (7 days, see §9.6) does keep IPs, and the privacy page says so |
 | **Purpose limitation** | Data is used only to find and send jobs and to improve the product; never sold or shared |
 | **Retention limits** | Emailed reports deleted on send, previews after 7 days; history 90 days; analytics 30 days (timings) to 1 year |
 | **Transparency** | A plain-language [privacy page](https://applypie.in/privacy), linked from every page footer and the gate |
@@ -732,8 +757,12 @@ Both sites run in **private mode** (`PRIVATE_MODE=1`, set per site in `deploy/st
 ### 11.4 Still open (see [Roadmap](#14-roadmap))
 - Email verification at sign-up.
 - Two-factor sign-in for admins; an admin audit log.
-- Run the app container as a non-root user; automated dependency and image vulnerability scanning.
-- A formal privacy policy and terms reviewed for India's DPDP Act before public launch.
+- Run the app container as a non-root user, so headless Chromium can keep its sandbox; automated dependency and image vulnerability scanning.
+- Terms of Service, consent and an 18+ confirmation at sign-up, a grievance contact, and a privacy policy reviewed
+  for India's DPDP Act before public launch.
+- Review the browser fallback that retries requests a site refused, and identify as Apply Pie, to stay within
+  careers sites' terms of use.
+- Switch off the temporary web server access log once its purpose is served.
 
 ---
 
@@ -747,12 +776,14 @@ Both sites run in **private mode** (`PRIVATE_MODE=1`, set per site in `deploy/st
 | **Mark as sent only after email succeeds** | A failed email never loses jobs | A job may wait a day if email breaks |
 | **Abroad only with stated relocation** | Matches the "only with relocation" requirement; avoids false hope | Misses companies that relocate without saying so in the posting |
 | **Verify before adding a company** | Bad sources never pollute results | Adding takes a minute and sometimes a confirmation |
-| **Fetch once, filter per user** | Cheap on a tiny server; polite to sites | All users share one search time per hour |
+| **Fetch once, filter per user** | Cheap on a tiny server; polite to sites | Everyone due in a window shares one search |
+| **Search early, email on the hour** | Emails arrive exactly at the chosen time | Jobs posted in the last 45 minutes wait a day |
+| **Reuse a search under 2 hours old** | About half the crawls; "Search now" is often instant | A job posted in that window arrives the next day |
 | **Server-rendered pages, little JavaScript** | Fast, simple, works without JS | Less "app-like" interactivity |
 | **Free hosting (Oracle Always Free)** | ₹0 running cost | 1 GB RAM limits heavy browser scraping |
 | **Any role, user-typed** | One product for every job seeker; demand data (roles typed) tells us which companies to add | Matching is title-based, so unusual titles need the user to add variants |
 | **Onboarding before the app** | Every account has roles, so every search and email is relevant | One extra step before the first screen |
-| **First search on sign-up** | First value in minutes; activation is the biggest early lever | A burst of sign-ups queues searches (one runs at a time) |
+| **First search on sign-up** | First value in minutes; activation is the biggest early lever | A burst of sign-ups queues searches (one runs at a time), softened by reusing recent searches |
 | **Cookie-free analytics** | Privacy-friendly, no consent banner needed, fast | A person counts once per day; no cross-day user journeys before sign-up |
 | **Real numbers only on the landing page** | Trust is the product's promise | Less "social proof" until real figures are large |
 
@@ -769,7 +800,9 @@ Both sites run in **private mode** (`PRIVATE_MODE=1`, set per site in `deploy/st
 | Open sign-up | Abuse of the email feature (no verification yet) | Email verification and rate limits are the top roadmap item |
 | Single server | One VM, no off-site backups, Ubuntu 20.04 out of support | Off-site backups, uptime monitoring, OS upgrade |
 | Idle reclaim | Oracle can reclaim idle Always Free VMs | Daily activity; upgrading to Pay-As-You-Go (still free) removes the risk |
-| Sign-up bursts | Each new user's first search runs a full search; many sign-ups at once queue up | Move searches to a worker and search only the new user's roles (roadmap) |
+| Sign-up bursts | Each new user's first search can need a full search; many sign-ups at once queue up | Queued searches reuse a recent one when it covers the roles; a separate worker for the new user's roles is on the roadmap |
+| Rate limits | Workday answers bursts with "429 Too Many Requests"; more email hours mean more crawls | 0.6 s between requests per site, back-off, at most one full crawl every 2 hours |
+| Terms of use | Some careers sites' terms forbid automated access, mainly a risk for the 4 browser-read sites | Prefer official job-board feeds; legal review before public launch |
 | Role coverage | The company list leans towards tech and product employers; some roles (e.g. healthcare, retail) will see few matches | Use the "roles visitors want" chart to add companies for unmet demand |
 | Anonymous events | Landing events can be spammed | Same-site check, bot filter and a 150-per-visitor daily cap |
 
@@ -778,7 +811,7 @@ Both sites run in **private mode** (`PRIVATE_MODE=1`, set per site in `deploy/st
 ## 14. Roadmap
 
 **Now: trust and launch readiness**
-1. Email verification at sign-up.
+1. Email verification at sign-up; Terms of Service, consent and 18+ confirmation, a grievance contact (DPDP Act).
 2. Two-factor sign-in for admins, an admin audit log and a cap on test emails.
 3. Launch on LinkedIn, WhatsApp communities and college groups with tagged links (`?ref=…`); read the dashboard weekly.
 
@@ -794,7 +827,10 @@ Both sites run in **private mode** (`PRIVATE_MODE=1`, set per site in `deploy/st
 10. Resume upload, with referral notes tailored to each job.
 11. Hourly alerts for P1 jobs (a candidate "Pro" tier to test willingness to pay).
 12. Insights for users: applications per week, response rate, funnel by status.
-13. Bigger server or managed hosting; browser-heavy companies (Booking.com, Zalando…); versioned migrations.
+13. Auto-fill the Applied tab: first ask "Did you apply?" after a user opens a job; then read application
+    confirmation emails users forward to a private address (no Gmail access needed). A "Connect Gmail" button
+    needs Google's paid security review, so it waits until the user base justifies it.
+14. Bigger server or managed hosting; browser-heavy companies (Booking.com, Zalando…); versioned migrations.
 
 ## 15. Release history
 
@@ -811,6 +847,11 @@ Both sites run in **private mode** (`PRIVATE_MODE=1`, set per site in `deploy/st
 | 25 Nov 2026 | Forgot password + new emails | Self-serve password reset; emails redesigned to match the site, with no empty daily emails |
 | 25 Nov 2026 | Private beta + security | Access-code gate, security headers and CSP, CSRF check, log-in rate limits, sign-out-everywhere on password change, privacy page, download and delete my data |
 | 25 Nov 2026 | Any role + landing page | Role-agnostic product; Apple-style landing page; 2-step onboarding with instant first search; getting-started checklist; landing, activation and demand analytics; SEO and social previews |
+| 26 Nov 2026 | Trustworthy visitor numbers | Scanners and access-code-page-only visits left out of visitor counts; crawlers can read `noindex`; temporary 7-day access log with `make access-report`; deploys now really apply web server config changes |
+| 30 Nov 2026 | 221 companies | 103 more: global product companies with India offices, Indian startups, multinationals' India tech centres (Workday), relocation-friendly employers; each checked against its live job board |
+| 30 Nov 2026 | On-time emails | Search starts 45 min early and emails go out exactly on the hour; the admin page now times the search itself |
+| 30 Nov 2026 | Audit fixes | Broken referral template no longer breaks the Jobs page or email; Manila "NCR" no longer counted as India; fair per-role Workday lookups; public-only company links and admin-only browser; Playwright 1.65; search reuse; Settings checks; password needed to change login email; unused Hugging Face backup removed |
+| 30 Nov 2026 | Per-person search status | Only the person searching sees "search running"; "Search now" queues instead of being refused |
 
 ---
 
