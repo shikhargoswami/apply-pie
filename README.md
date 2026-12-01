@@ -5,6 +5,9 @@
 📘 **Product overview** (vision, users, metrics, features, user journeys, system design, roadmap):
 [docs/product-overview.md](docs/product-overview.md)
 
+💰 **Revenue, growth and fundraising plan** (what users will pay for, referral marketplace, employer side, phases):
+[docs/monetization-and-growth.md](docs/monetization-and-growth.md)
+
 Apply Pie is a job-discovery service for **any role**: engineering, product, data, design, marketing, sales,
 operations and more. Every day it checks the **official careers sites** of 221 companies in India and abroad. It
 keeps only **new** jobs that match the user's roles and experience (nothing already sent is ever repeated) and
