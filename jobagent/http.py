@@ -8,8 +8,9 @@ Anti-blocking strategy, in order:
    backoff + jitter, and honour Retry-After on 429/503.
 3. If a host answers 401/403 (a bot wall), replay the request from inside a real
    headless Chromium page on the careers site (see browser.fetch_via_browser).
-   A 429 ("too many requests") is never sent to the browser: it means slow down, and each
-   Chromium costs ~250 MB on the 1 GB server, which pushed the website itself into swap.
+   A 429 ("too many requests") means slow down: the search paces requests and retries the company
+   at the end; only a company still refused then uses the browser (each Chromium is ~250 MB on the
+   1 GB server, so never during the main pass).
 """
 from __future__ import annotations
 
@@ -46,6 +47,7 @@ class Http:
         self.retries = retries
         self.client = httpx.Client(timeout=timeout, follow_redirects=True)
         self._last_hit: dict[str, float] = {}
+        self.browser_on_rate_limit = False  # set only for the final retry of still-limited companies
         self._lock = threading.Lock()
 
     def _headers(self, extra: dict | None) -> dict:
@@ -94,7 +96,7 @@ class Http:
             time.sleep((2 ** attempt) + random.uniform(0, 1))
 
         rate_limited = getattr(getattr(last_exc, "response", None), "status_code", None) == 429
-        if browser_origin and not rate_limited:
+        if browser_origin and (not rate_limited or self.browser_on_rate_limit):
             from . import browser
 
             log.info("Falling back to headless browser for %s", url)

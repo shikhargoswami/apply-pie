@@ -94,6 +94,12 @@ def fetch_all(companies: list[dict], ctx: Ctx) -> list[SourceResult]:
         time.sleep(RATE_LIMIT_PAUSE)
         for i in limited:
             results[i] = fetch_company(api[i], ctx)
+        still = [i for i in limited if "429" in (results[i].error or "")]
+        if still:  # last resort, so no company drops out of the day: the browser, one company at a time
+            log.info("%d companies still rate-limited; retrying through the browser", len(still))
+            ctx.http.browser_on_rate_limit = True
+            for i in still:
+                results[i] = fetch_company(api[i], ctx)
     with ThreadPoolExecutor(max_workers=1) as pool:  # one Chromium at a time (browser._slots)
         results += list(pool.map(lambda c: fetch_company(c, ctx), browser))
     return results
