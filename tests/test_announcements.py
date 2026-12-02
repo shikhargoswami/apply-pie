@@ -79,3 +79,10 @@ def test_companies_tab_shows_its_announcement_on_top(client, monkeypatch):
     assert "What's new" in page and "Careers links" in page and "Tap the arrow" in page
     assert page.index("Careers links") < page.index("Add a company")          # on top
     assert "Jobs tab news" not in page                                        # only this tab's news
+
+
+def test_admin_page_shows_announcements_first(client, monkeypatch):
+    monkeypatch.setattr(announcements, "load", lambda: [A])
+    signup(client)
+    page = client.get("/admin").text
+    assert page.index('id="announcements"') < page.index("What to watch") < page.index('id="users"')
