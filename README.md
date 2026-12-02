@@ -37,8 +37,8 @@ analytics on the admin dashboard (`/admin`).
 |---|---|
 | **Jobs** | Jobs sent to you that you haven't applied to. "Mark applied" moves a job to Applied. Run a search now, or preview without emailing. |
 | **Applied** | Your applications, each with a date, status (Applied, Referral requested, Interviewing, Offer, Rejected, Withdrawn) and notes. You can also add applications you found elsewhere. |
-| **Companies** | Every company in the search, its last result, and pause/remove controls. **Add a company** here (see below). |
-| **Settings** | Roles (up to 8), years of experience, tolerance, email address, daily hour, profile and referral template, plus search history with Excel downloads. |
+| **Companies** | Every company in the search, its last result, a link to its careers page, and pause/remove controls. **Add a company** here (see below). |
+| **Settings** | Roles (up to 8), years of experience, tolerance, email address, daily hour, new-feature emails on/off, profile and referral template, plus search history with Excel downloads. |
 | **Account** | Name, login email (changing it needs the current password), password. |
 | **Admin** (admins only) | Analytics: visitors, sign-ups and funnel, engagement and retention, traffic sources, jobs delivered and applied, search time, response times, memory and disk, "what to watch" signals, and user/admin management. Visitors are counted without cookies; scanners and visits that stop at the access-code page aren't counted. Search time is shown against its 45-minute head start. |
 
@@ -164,12 +164,14 @@ jobagent/
   mailer.py     SMTP / Brevo email
   analytics.py  cookie-free analytics + admin dashboard metrics
   housekeeping.py  daily clean-up of reports, history and the database
+  announcements.py new-feature emails: send once per user, from the admin page
   config.py     defaults, timing constants, built-in company loader
   store.py      SQLite: users, jobs/applications, companies, runs, notifications
   auth.py       password hashing, session secret
   web.py        FastAPI website + scheduler (search at :15, email at :00)
   templates/    pages (Jobs, Applied, Companies, Settings, Account, login/sign-up)
-config/companies.yaml   built-in list, loaded into the database on first start
+config/companies.yaml   built-in list, loaded into the database on first start (`careers:` overrides the link)
+config/announcements.yaml   new-feature emails, sent from the admin page
 tests/                  pytest suite (offline; never sends email)
 deploy/                 deploy.sh, server stack (compose + Caddy), hosts, DB backup, access_report.py
 .github/workflows/      CI: lint, tests, Docker build
