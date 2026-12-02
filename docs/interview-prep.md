@@ -50,6 +50,7 @@ code. It's how product people increasingly ship, and hiding it is a risk if they
 | Workday rate limits that each launched Chromium | ~**70 in 30 hours** | production logs |
 | Workday detail requests avoided by location pre-filter | **69%** (69 of 100 on NVIDIA, Cisco, Adobe, PayPal, Visa) | sample, 2 Dec |
 | Leftover Chromium "zombie" processes found | **271** | server, 2 Dec |
+| Page times during a search, before → after the fix | median **1.6 s → 1.2 s**, slowest 5% **20 s → 6 s**, worst **40 s → 7.8 s**; browser launches on rate limits **~70/day → 0** | request timings, 2 Dec |
 | Code audit findings fixed | **12** (4 must-fix) | audit, 30 Nov |
 | Careers-page links verified | **221**: 215 open, 4 block scripts but work in browsers, 2 dead → fixed | link check, 2 Dec |
 | Automated tests | **140**, run before every deploy and in CI | `make check` |
@@ -154,8 +155,11 @@ Short STAR-L versions. Pick 3–4 to know cold; they answer most behavioural que
   4. Fixes: stop opening a browser on 429 (back off instead), skip Workday detail pages for jobs clearly outside
      India (**69% fewer requests**), one Chromium at a time, tell Linux to keep programs in RAM, and keep the
      search isolated at low priority. Also found **271 zombie Chromium processes** and fixed process cleanup.
-- **R:** Shipped 2 Dec; I measured page times during the next scheduled search (see §5, experiment E11). Ultimate
-  fix if needed: a bigger VM.
+- **R:** During a search, the slowest 5% of pages went from **20 s to 6 s** and the worst from **40 s to 7.8 s**;
+  browser launches on rate limits went to **zero**. Not fully solved: the admin dashboard (dozens of queries) still
+  took 4–8 s, and the search itself got slower (31 min) because it now backs off politely. Next: cache the
+  dashboard, and move to a bigger VM.
+- **Honest framing in an interview:** "it improved a lot, not to target; here's what I'd do next and why".
 - **L:** Test your first hypothesis cheaply before scaling the fix. The data pointed somewhere else: memory and
   rate limits, not code speed.
 
@@ -227,7 +231,7 @@ Short STAR-L versions. Pick 3–4 to know cold; they answer most behavioural que
 | E8 | Why so much Chromium? | Log analysis of status codes before browser fallbacks | ~70 × 429 → Chromium | No browser on 429 |
 | E9 | How much does a location pre-filter save? | 100 Workday results from 5 big employers | 69% skippable | Ship pre-filter |
 | E10 | Do all careers links work? | Requested all 221 links | 215 OK, 4 bot-blocked, 2 dead | Override 2 |
-| E11 | Did the performance fix work in production? | Page timings during the next scheduled search vs before | See production notes after the 2 Dec release | Bigger VM if still slow |
+| E11 | Did the performance fix work in production? | Server-side page times during a search, before vs after the release | Slowest 5%: 20 s → 6 s; worst 40 s → 7.8 s; 0 browser launches; admin page still 4–8 s; search 31 min | Cache the admin dashboard; bigger VM |
 | E12 | Do access logs leak secrets? | Sent a request with a fake reset token and cookie, inspected the log line | Token and cookie stripped | Keep log 7 days only |
 | — | Correctness | 140 automated tests (matching, adapters with canned replies, security, scheduling, announcements), CI on every push, tests gate every deploy | — | — |
 

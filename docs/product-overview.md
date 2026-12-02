@@ -648,7 +648,7 @@ admin removed are **not** brought back.
 |---|---|
 | Companies | 221 (144 India, 77 international) |
 | Full search time on the server | About 15–30 min (the 103 companies added on 30 Nov took ~10 min on a laptop). Shown on the admin page against the 45-minute head start. |
-| Server under a search | 1 GB RAM and a shared CPU: the host takes 60–78% of the CPU under load (`st` in `vmstat`). Before 2 Dec, Chromium launched for every Workday rate limit pushed the website into swap and pages took 5–12 s. Now: search in its own `nice 10` process, one Chromium at a time, no browser for rate limits, `vm.swappiness=10` |
+| Server under a search | 1 GB RAM and a shared CPU: the host takes 60–78% of the CPU under load (`st` in `vmstat`). Before 2 Dec, Chromium launched for every Workday rate limit pushed the website into swap and pages took 5–12 s. Now: search in its own `nice 10` process, one Chromium at a time, no browser for rate limits, `vm.swappiness=10`. Measured during a search after the change: slowest 5% of pages 20 s → 6 s, worst 40 s → 7.8 s; the admin dashboard is still 4–8 s, and a full search takes ~31 min because it backs off on rate limits |
 | Users | Designed for tens. At most one full crawl every 2 hours, shared by everyone due in that window. |
 | Data | One SQLite file (well under 1 MB today); gzip backups, newest 10 kept. See [Storage](#96-storage-and-housekeeping). |
 
