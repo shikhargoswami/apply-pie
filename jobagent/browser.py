@@ -9,8 +9,8 @@ from urllib.parse import urlencode, urljoin
 
 log = logging.getLogger(__name__)
 
-# Chromium is memory hungry; keep at most two running at once.
-_slots = threading.Semaphore(2)
+# Chromium (+ its Playwright driver) is ~250 MB; on the 1 GB server only one may run at a time.
+_slots = threading.Semaphore(1)
 
 # --disable-dev-shm-usage: Docker's default 64 MB /dev/shm crashes Chromium on big pages.
 LAUNCH_ARGS = ["--disable-blink-features=AutomationControlled", "--no-sandbox", "--disable-dev-shm-usage"]

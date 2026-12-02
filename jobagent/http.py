@@ -6,9 +6,10 @@ Anti-blocking strategy, in order:
    These are meant for public consumption and rarely sit behind bot walls.
 2. Send real-browser headers, throttle per host, retry with exponential
    backoff + jitter, and honour Retry-After on 429/503.
-3. If a host still answers 401/403/429, replay the request from inside a real
-   headless Chromium page on the careers site (see browser.fetch_via_browser),
-   so it carries the browser's TLS fingerprint, cookies and JS challenge tokens.
+3. If a host answers 401/403 (a bot wall), replay the request from inside a real
+   headless Chromium page on the careers site (see browser.fetch_via_browser).
+   A 429 ("too many requests") is never sent to the browser: it means slow down, and each
+   Chromium costs ~250 MB on the 1 GB server, which pushed the website itself into swap.
 """
 from __future__ import annotations
 
@@ -87,7 +88,8 @@ class Http:
                     break  # retrying won't help; go to the browser fallback
             time.sleep((2 ** attempt) + random.uniform(0, 1))
 
-        if browser_origin:
+        rate_limited = getattr(getattr(last_exc, "response", None), "status_code", None) == 429
+        if browser_origin and not rate_limited:
             from . import browser
 
             log.info("Falling back to headless browser for %s", url)

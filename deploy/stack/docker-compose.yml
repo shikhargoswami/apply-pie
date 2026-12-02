@@ -10,6 +10,7 @@ x-logging: &logging
 
 services:
   app:                      # production
+    init: true              # reaps exited Chromium processes (python as PID 1 left hundreds of zombies)
     build: ./src/prod
     image: jobagent:prod
     restart: always
@@ -26,6 +27,7 @@ services:
     expose: ["8000"]
 
   app-dev:                  # test site: same code path, separate data, no scheduled emails
+    init: true              # reaps exited Chromium processes (python as PID 1 left hundreds of zombies)
     build: ./src/dev
     image: jobagent:dev
     restart: unless-stopped

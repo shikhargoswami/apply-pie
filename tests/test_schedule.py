@@ -121,3 +121,12 @@ def test_a_recent_search_is_reused_instead_of_crawling_again(db, calls):
     pipeline._last["at"] -= pipeline.REUSE_MINUTES * 60             # two hours later it's too old
     pipeline.run(user_ids=[b], wait=True)
     assert len(calls["fetch"]) == 2
+
+
+def test_search_runs_in_its_own_lower_priority_process(monkeypatch):
+    import pickle
+    from jobagent.models import Job
+    monkeypatch.setattr(pipeline, "SEARCH_IN_CHILD", True)
+    assert pipeline._fetch([], ["Product Manager"], 30) == []         # a real spawned child process
+    found = [SourceResult("Acme", "greenhouse", [Job("Acme", "PM", "https://x", posted_at=AT_1900)])]
+    assert pickle.loads(pickle.dumps(found)) == found                   # results survive the trip back

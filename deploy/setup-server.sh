@@ -27,6 +27,13 @@ if [ "$(free -m | awk '/Mem:/ {print $2}')" -lt 4000 ] && [ ! -f /swapfile ]; th
   echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab >/dev/null
 fi
 
+# Prefer dropping file cache over swapping running programs out: with the default (60) a search pushed
+# the website to disk and pages took 5-12 s to load it back.
+if [ "$(cat /proc/sys/vm/swappiness)" != "10" ]; then
+  echo 'vm.swappiness=10' | sudo tee /etc/sysctl.d/99-swappiness.conf >/dev/null
+  sudo sysctl -q -w vm.swappiness=10
+fi
+
 # Cap system logs (they otherwise grow to several GB on a small disk).
 if [ ! -f /etc/systemd/journald.conf.d/size.conf ]; then
   sudo mkdir -p /etc/systemd/journald.conf.d

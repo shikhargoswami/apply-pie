@@ -97,3 +97,36 @@ def test_only_admins_get_the_headless_browser(monkeypatch):
     assert not opened
     _page_text(Down(), "https://careers.example.com", allow_browser=True)
     assert opened == ["https://careers.example.com"]
+
+
+def test_rate_limits_back_off_instead_of_opening_a_browser(monkeypatch):
+    import httpx
+    import pytest
+    from jobagent import browser, http
+    monkeypatch.setattr(http.time, "sleep", lambda s: None)
+    opened = []
+    monkeypatch.setattr(browser, "fetch_via_browser", lambda *a, **k: opened.append(a) or {"ok": True})
+    client = http.Http(retries=1)
+    for status, expect_browser in ((429, False), (403, True)):
+        client.client = httpx.Client(transport=httpx.MockTransport(lambda req, s=status: httpx.Response(s)))
+        opened.clear()
+        if expect_browser:
+            assert client.get_json("https://x.example/jobs", browser_origin="https://x.example") == {"ok": True}
+        else:
+            with pytest.raises(http.Blocked):
+                client.get_json("https://x.example/jobs", browser_origin="https://x.example")
+        assert bool(opened) is expect_browser, status
+
+
+def test_workday_skips_details_for_jobs_clearly_abroad():
+    places = {"/job/a": "Austin, TX", "/job/b": "Bengaluru, India", "/job/c": "3 Locations", "/job/d": "Remote"}
+
+    def post(url, body):
+        return {"jobPostings": [{"title": "Data Analyst", "externalPath": p, "postedOn": "Posted Today",
+                                 "locationsText": loc} for p, loc in places.items()]}
+
+    http = FakeHttp(post, lambda url, params: {"jobPostingInfo": {"title": "Data Analyst", "location": "Pune, India"}})
+    cfg = {"name": "Acme", "ats": "workday", "host": "acme.wd1.myworkdayjobs.com", "tenant": "acme", "site": "Ext"}
+    workday(cfg, _ctx(http, ["Data Analyst"]))
+    opened = sorted(c[1].rsplit("/", 1)[1] for c in http.calls if c[0] == "GET")
+    assert opened == ["b", "c", "d"]                                     # Austin is never opened

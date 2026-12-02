@@ -13,8 +13,10 @@ instead of crawling every careers site again (next hour's users, "Search now", n
 from __future__ import annotations
 
 import logging
+import multiprocessing
+import os
 import threading
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 import time
 from datetime import datetime, timedelta, timezone
 
@@ -53,12 +55,35 @@ def fetch_company(c: dict, ctx: Ctx) -> SourceResult:
     return res
 
 
+# A search parses thousands of postings and drives Chromium. In the web process it would hold Python's
+# GIL and stall every page for its 5-30 minutes, so it runs in its own process at lower CPU priority.
+SEARCH_IN_CHILD = os.environ.get("SEARCH_PROCESS", "1") == "1"
+
+
+def _child_init() -> None:
+    os.nice(10)  # the website goes first; Chromium started from here inherits this too
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s [search] %(message)s")
+
+
+def _fetch_here(companies: list[dict], roles: list[str], max_age: int) -> list[SourceResult]:
+    ctx = Ctx(roles=roles, title_ok=build_title_matcher(roles, []), http=Http(), max_age_days=max_age)
+    return fetch_all(companies, ctx)
+
+
+def _fetch(companies: list[dict], roles: list[str], max_age: int) -> list[SourceResult]:
+    if not SEARCH_IN_CHILD:
+        return _fetch_here(companies, roles, max_age)
+    with ProcessPoolExecutor(max_workers=1, mp_context=multiprocessing.get_context("spawn"),
+                             initializer=_child_init) as pool:
+        return pool.submit(_fetch_here, companies, roles, max_age).result()
+
+
 def fetch_all(companies: list[dict], ctx: Ctx) -> list[SourceResult]:
     api = [c for c in companies if c["ats"] != "browser"]
     browser = [c for c in companies if c["ats"] == "browser"]
     with ThreadPoolExecutor(max_workers=8) as pool:
         results = list(pool.map(lambda c: fetch_company(c, ctx), api))
-    with ThreadPoolExecutor(max_workers=2) as pool:
+    with ThreadPoolExecutor(max_workers=1) as pool:  # one Chromium at a time (browser._slots)
         results += list(pool.map(lambda c: fetch_company(c, ctx), browser))
     return results
 
@@ -154,9 +179,8 @@ def _search(users: list[dict], only: list[str] | None = None) -> dict:
     if only:
         wanted = {o.lower() for o in only}
         companies = [c for c in companies if c["name"].lower() in wanted]
-    ctx = Ctx(roles=roles, title_ok=build_title_matcher(roles, []), http=Http(), max_age_days=max_age)
     started = time.monotonic()
-    results = fetch_all(companies, ctx)
+    results = _fetch(companies, roles, max_age)
     seconds = time.monotonic() - started
     if not only:
         store.record_source_health(
