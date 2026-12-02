@@ -78,11 +78,22 @@ def _fetch(companies: list[dict], roles: list[str], max_age: int) -> list[Source
         return pool.submit(_fetch_here, companies, roles, max_age).result()
 
 
+RATE_LIMIT_PAUSE = 120  # seconds
+
+
 def fetch_all(companies: list[dict], ctx: Ctx) -> list[SourceResult]:
     api = [c for c in companies if c["ats"] != "browser"]
     browser = [c for c in companies if c["ats"] == "browser"]
     with ThreadPoolExecutor(max_workers=8) as pool:
         results = list(pool.map(lambda c: fetch_company(c, ctx), api))
+    # Companies whose site said "too many requests" get one more try at the end, after a pause, instead of
+    # dropping out of today's search.
+    limited = [i for i, r in enumerate(results) if "429" in (r.error or "")]
+    if limited:
+        log.info("retrying %d rate-limited companies after %ds", len(limited), RATE_LIMIT_PAUSE)
+        time.sleep(RATE_LIMIT_PAUSE)
+        for i in limited:
+            results[i] = fetch_company(api[i], ctx)
     with ThreadPoolExecutor(max_workers=1) as pool:  # one Chromium at a time (browser._slots)
         results += list(pool.map(lambda c: fetch_company(c, ctx), browser))
     return results
