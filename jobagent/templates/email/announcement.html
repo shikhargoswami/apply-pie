@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block body %}
+  <div style="font-size:13px; font-weight:700; color:{{ C.brand }}; letter-spacing:0.2px; text-transform:uppercase">What's new</div>
+  <h1 class="hero" style="margin:8px 0 0; font-size:26px; line-height:1.2; letter-spacing:-0.6px; font-weight:800">{{ a.title }}</h1>
+  <p style="margin:12px 0 0; font-size:15px; line-height:1.6; color:{{ C.ink2 }}">{{ a.what }}</p>
+  {% if a.how %}
+  <div style="margin:20px 0 0; font-size:15px; font-weight:700; color:{{ C.ink }}">How to use it</div>
+  <ol style="margin:8px 0 0; padding-left:22px; font-size:15px; line-height:1.6; color:{{ C.ink2 }}">
+    {% for step in a.how %}<li style="margin:2px 0">{{ step }}</li>{% endfor %}
+  </ol>
+  {% endif %}
+  {% if a.why %}
+  <div style="margin:20px 0 0; padding:14px 16px; background:{{ C.brand_soft }}; border-radius:14px">
+    <div style="font-size:15px; font-weight:700; color:{{ C.ink }}">Why it helps</div>
+    <p style="margin:6px 0 0; font-size:15px; line-height:1.6; color:{{ C.ink2 }}">{{ a.why }}</p>
+  </div>
+  {% endif %}
+  {% if a.cta_label %}
+  <table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:22px"><tr><td style="border-radius:999px; background:{{ C.brand }}">
+    <a href="{{ cta_url }}" style="display:inline-block; padding:13px 26px; font-size:15px; font-weight:700; color:#ffffff; text-decoration:none; border-radius:999px">{{ a.cta_label }}</a>
+  </td></tr></table>
+  {% endif %}
+{% endblock %}
+{% block footer_reason %}You're getting this because new-feature emails are on.
+  <a href="{{ site }}/settings?ref=email#updates" style="color:{{ C.ink2 }}">Turn them off</a><br>{% endblock %}

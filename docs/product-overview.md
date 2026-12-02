@@ -224,8 +224,8 @@ sentence and one button.
 |---|---|
 | **Jobs** | Stats (to apply, fresh, applied, last search); search and filter by freshness or "Abroad"; **copy the referral message**, open the job, mark applied; run a search now or a preview |
 | **Applied** | Counts by status, filters, edit date, status and notes per application, add applications found elsewhere. Statuses: Applied, Referral requested, Interviewing, Offer, Rejected, Withdrawn. |
-| **Companies** | All companies with health dots and an International badge; search and filters; **add a company** (optionally "based abroad"), verified before going live; pause, resume or remove |
-| **Settings** | Roles (any, up to 8), years of experience, tolerance, max job age, unknown-experience and abroad switches; daily email on/off, time and recipient; referral profile and template with live preview; search history |
+| **Companies** | All companies with health dots and an International badge; search and filters; a button to **open each company's careers page**; **add a company** (optionally "based abroad"), verified before going live; pause, resume or remove |
+| **Settings** | Roles (any, up to 8), years of experience, tolerance, max job age, unknown-experience and abroad switches; daily email on/off, time and recipient; new-feature emails on/off; referral profile and template with live preview; search history |
 | **Account** | Name, login email (changing it needs the current password), password, "Send test email" |
 | **Admin** (admins) | The analytics dashboard (§6.5) |
 
@@ -235,6 +235,7 @@ previous period.
 
 | Section | What it answers |
 |---|---|
+| **Announcements** (top of the page) | New-feature emails from `config/announcements.yaml`: sent / still to send per announcement; "Email me a preview" and "Send to N users" |
 | **What to watch** | Plain-language flags: weak landing click-through, sign-up form abandonment, onboarding drop-off, slow time to first email, searches near their 45-minute head start, low memory, full disk, slow pages, errors, failing sources, unsent emails, low sign-up rate, poor retention |
 | **Growth** | Visitors (vulnerability scanners and visits that stop at the private-beta access-code page aren't counted; the page header shows how many were left out), sign-ups, visitor → sign-up conversion, active users; visitors per day; total accounts |
 | **Sign-up funnel** | Visited → opened sign-up → started the form → created account → finished onboarding → first job email → marked applied, with step-to-step conversion |
@@ -327,6 +328,31 @@ A new company joins the search **only after Apply Pie has actually pulled real j
 
 Links must point to a **public website**: addresses inside the server, its network or the cloud metadata service are
 refused. The user is notified on the site and by email with sample job titles and how many current jobs match their roles.
+
+### 7.5 Careers-page links
+
+Every company on the Companies tab links to the page where it lists its jobs, worked out from how Apply Pie reads it:
+the Greenhouse, Lever, Ashby or SmartRecruiters board (most forward to the company's own careers site), the Workday
+or Oracle careers site, Amazon's and Atlassian's careers pages, or the search page of browser-read sites. When a
+platform's own page is gone even though its job feed still works, a `careers:` link in `config/companies.yaml`
+takes priority (Cursor, Thoughtworks).
+
+### 7.6 Feature announcements
+
+When something users will notice ships, an admin tells existing users by email:
+
+1. Write it in `config/announcements.yaml`: subject, what's new, numbered steps to use it, why it helps, and the page
+   the button opens (with `?ref=announcement`, so clicks show under Acquisition).
+2. Deploy it with the feature.
+3. On the admin page, **Email me a preview**, then **Send to N users**.
+
+Each user gets each announcement **once**: they're recorded right after their own email goes out, so a second click
+or a restart never re-sends, and anyone whose email failed is tried again on the next send. Only users with
+"Email me when a new feature launches" on (Settings, on by default) get it, at the address their daily email goes to.
+Every announcement email has a link to turn these off.
+
+The newest announcements about the Companies tab (button pointing to `/companies`) also appear as a **What's new**
+card at the top of that tab, for everyone, so the feature is explained where it's used.
 
 ---
 
@@ -498,6 +524,7 @@ flowchart TB
 | Reports | `report.py`, `emails.py`, `mailer.py` | Excel, referral messages, email design, sending (SMTP or Brevo) |
 | Analytics | `analytics.py` | Cookie-free tracking, admin dashboard metrics and signals |
 | Housekeeping | `housekeeping.py` | Daily clean-up of reports, history and the database |
+| Announcements | `announcements.py`, `config/announcements.yaml` | New-feature emails: content, who still needs each one, sending once per user |
 | Storage | `store.py` | SQLite schema, migrations, queries |
 | Auth | `auth.py` | Password hashing, session secret, sign-up policy |
 | Company list | `config/companies.yaml` | 221 built-in companies, loaded into the database |
@@ -545,6 +572,7 @@ erDiagram
     USERS ||--o{ USER_JOBS : "sent / applied"
     USERS ||--o{ RUNS : "searches"
     USERS ||--o{ NOTIFICATIONS : receives
+    USERS ||--o{ ANNOUNCEMENT_SENDS : "feature emails"
     USERS ||--o{ COMPANIES : "added (user companies)"
     USERS {
         int id
@@ -600,6 +628,11 @@ erDiagram
     }
     SEEDED_COMPANIES {
         text name "built-ins already added once"
+    }
+    ANNOUNCEMENT_SENDS {
+        text announcement_id "id in config/announcements.yaml"
+        int user_id
+        text sent_at
     }
 ```
 
@@ -665,6 +698,7 @@ visitor per day). Writes are buffered and flushed every 10 seconds.
 | `copy_referral` / `open_job` | Copied a referral message / opened a job | user | company |
 | `applied` / `unapplied` / `application_added` | Application tracking | user | – |
 | `settings_saved`, `search_now`, `preview`, `company_added` | Feature use | user | company name for `company_added` |
+| `announcement_sent` | An admin sent a new-feature email | system | announcement id, sent and failed counts |
 
 ---
 
@@ -751,7 +785,7 @@ Both sites run in **private mode** (`PRIVATE_MODE=1`, set per site in `deploy/st
 | **Purpose limitation** | Data is used only to find and send jobs and to improve the product; never sold or shared |
 | **Retention limits** | Emailed reports deleted on send, previews after 7 days; history 90 days; analytics 30 days (timings) to 1 year |
 | **Transparency** | A plain-language [privacy page](https://applypie.in/privacy), linked from every page footer and the gate |
-| **User control** | **Download my data** (JSON) and **Delete my account** (immediate, complete erasure) on the Account page; one-click email opt-out |
+| **User control** | **Download my data** (JSON) and **Delete my account** (immediate, complete erasure) on the Account page; separate switches for the daily email and new-feature emails, linked from every email |
 | **Data location** | Single server in Mumbai, India |
 
 ### 11.4 Still open (see [Roadmap](#14-roadmap))
@@ -852,6 +886,8 @@ Both sites run in **private mode** (`PRIVATE_MODE=1`, set per site in `deploy/st
 | 30 Nov 2026 | On-time emails | Search starts 45 min early and emails go out exactly on the hour; the admin page now times the search itself |
 | 30 Nov 2026 | Audit fixes | Broken referral template no longer breaks the Jobs page or email; Manila "NCR" no longer counted as India; fair per-role Workday lookups; public-only company links and admin-only browser; Playwright 1.65; search reuse; Settings checks; password needed to change login email; unused Hugging Face backup removed |
 | 30 Nov 2026 | Per-person search status | Only the person searching sees "search running"; "Search now" queues instead of being refused |
+| 2 Dec 2026 | Careers-page links | Every company on the Companies tab opens its careers page; all 221 links checked |
+| 2 Dec 2026 | Feature announcements | New-feature emails written in `config/announcements.yaml`, previewed and sent from the admin page, once per user, with an opt-out in Settings |
 
 ---
 

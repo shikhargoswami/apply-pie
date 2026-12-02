@@ -1,0 +1,29 @@
+# New-feature emails. Add one entry when something users will notice ships, deploy, then send it from the
+# admin dashboard (Announcements): preview it to yourself first. Each user gets each announcement once, and
+# only if "Email me when a new feature launches" is on in their Settings.
+#
+#   id:        never change it after sending (it's how we remember who got it)
+#   subject:   the email subject
+#   title:     the big heading in the email
+#   what:      what's new, in one or two sentences
+#   how:       steps to use it
+#   why:       how it helps them
+#   cta_label / cta_path: the button and the page it opens
+
+announcements:
+  - id: 2026-12-careers-links
+    subject: "New in Apply Pie: open any company's careers page in one click"
+    title: "Every company now links straight to its careers page"
+    what: >-
+      On the Companies tab, each of the 221 companies we check for you now has an open-careers-page button
+      that takes you to the company's own job listings.
+    how:
+      - Open the Companies tab.
+      - Search for a company, or filter to International ones.
+      - Tap the arrow button next to it to see every open role on the company's own site.
+    why: >-
+      Your daily email shows only new jobs that match your roles. When a company interests you, for other teams,
+      cities or roles outside your search, you can now jump straight to its official page instead of hunting for
+      it. Everything there is the company's own listing, not a repost.
+    cta_label: Open Companies
+    cta_path: /companies?ref=announcement

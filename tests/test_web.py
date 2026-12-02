@@ -164,3 +164,18 @@ def test_only_the_person_searching_sees_the_search_running(client, db, monkeypat
             break
         time.sleep(0.05)
     assert fetched and not pipeline.is_running_for(b)
+
+
+def test_companies_tab_links_to_each_careers_page(client, db):
+    from jobagent.detect import careers_url
+    signup(client)
+    page = client.get("/companies").text
+    live = [c for c in db.list_companies() if c["status"] == "active"]
+    assert live and all(careers_url(c["config"]) for c in live)          # every built-in company has a link
+    assert 'href="https://job-boards.greenhouse.io/stripe"' in page and 'target="_blank" rel="noopener"' in page
+    assert careers_url({"ats": "workday", "host": "acme.wd5.myworkdayjobs.com", "site": "Ext"}) == \
+        "https://acme.wd5.myworkdayjobs.com/Ext"
+    assert careers_url({"ats": "browser", "url": "https://jobs.example.com/search?q={query}&p={page}"}) == \
+        "https://jobs.example.com/search"
+    assert careers_url({"ats": "ashby", "slug": "cursor", "careers": "https://cursor.com/careers"}) == \
+        "https://cursor.com/careers"

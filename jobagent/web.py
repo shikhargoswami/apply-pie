@@ -21,12 +21,12 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import analytics, emails, fmt, housekeeping, store
+from . import analytics, announcements, emails, fmt, housekeeping, store
 from .auth import (gate_limiter, hash_password, login_limiter, password_stamp, read_reset_token, reset_limiter,
                    reset_token, session_secret, signup_open, verify_password)
 from .config import (APP_ENV, APP_NAME, APP_VERSION, POPULAR_ROLES, PREFETCH_MINUTES, REPORTS_DIR, SITE_URL, access_codes,
                      private_mode)
-from .detect import count_matching, describe, verify_company
+from .detect import careers_url, count_matching, describe, verify_company
 from .housekeeping import REPORT_DAYS
 from .mailer import send_report, mail_configured
 from .models import Job
@@ -613,7 +613,10 @@ def _matching_note(n: int | None, region: str | None) -> str:
 def companies_page(request: Request, user=Depends(current_user)):
     companies = store.list_companies()
     checking = any(c["status"] == "checking" for c in companies)
-    return render(request, "companies.html", user, companies=companies, checking=checking, describe=describe)
+    # The newest feature announcements about this tab, shown on top of it (config/announcements.yaml).
+    news = [a for a in reversed(announcements.load()) if (a.get("cta_path") or "").startswith("/companies")][:2]
+    return render(request, "companies.html", user, companies=companies, checking=checking, describe=describe,
+                  careers_url=careers_url, news=news)
 
 
 @app.post("/companies/add")
@@ -702,7 +705,7 @@ def update_settings(
     candidate_name: str = Form(""), current_title: str = Form(""), experience_summary: str = Form(""),
     message_template: str = Form(...), max_age_days: int = Form(30), tolerance_months: int = Form(6),
     run_hour: int = Form(19), include_unknown_experience: bool = Form(False), daily_email: bool = Form(False),
-    include_abroad: bool = Form(False), user=Depends(current_user),
+    include_abroad: bool = Form(False), product_updates: bool = Form(False), user=Depends(current_user),
 ):
     clean = _clean_roles(roles)  # same rules as onboarding: every role is searched for, for everyone due that hour
     if not clean:
@@ -715,7 +718,7 @@ def update_settings(
         "experience_summary": experience_summary.strip(), "message_template": message_template.strip(),
         "max_age_days": max(1, min(90, max_age_days)), "tolerance_months": max(0, min(24, tolerance_months)),
         "run_hour": max(0, min(23, run_hour)), "include_unknown_experience": include_unknown_experience,
-        "daily_email": daily_email, "include_abroad": include_abroad,
+        "daily_email": daily_email, "include_abroad": include_abroad, "product_updates": product_updates,
     })
     analytics.event(request, "settings_saved", user["id"])
     flash(request, "Settings saved.")
@@ -834,7 +837,41 @@ def admin_user(request: Request) -> dict:
 def admin_page(request: Request, days: int = 30, user=Depends(admin_user)):
     days = days if days in (7, 30, 90) else 30
     m = analytics.metrics(days)
-    return render(request, "admin.html", user, m=m, chart_data=analytics.chart_json(m))
+    news = []
+    for a in announcements.load():
+        todo, done = announcements.audience(a["id"])
+        news.append({**a, "todo": len(todo), "done": done})
+    return render(request, "admin.html", user, m=m, chart_data=analytics.chart_json(m), announcements=news,
+                  sending=announcements.is_sending())
+
+
+def _announcement(aid: str) -> dict:
+    a = announcements.get(aid)
+    if not a:
+        raise HTTPException(404)
+    return a
+
+
+@app.post("/admin/announcements/{aid}/preview")
+def announcement_preview(aid: str, request: Request, user=Depends(admin_user)):
+    a = _announcement(aid)
+    try:
+        announcements.preview(a, user)
+        flash(request, f"Preview sent to {announcements.address(user)}.")
+    except Exception as e:
+        flash(request, f"Preview failed: {type(e).__name__}: {e}", "error")
+    return back("/admin#announcements")
+
+
+@app.post("/admin/announcements/{aid}/send")
+def announcement_send(aid: str, request: Request, user=Depends(admin_user)):
+    a = _announcement(aid)
+    if announcements.is_sending():
+        flash(request, "An announcement is already being sent. Refresh in a minute.", "error")
+    else:
+        threading.Thread(target=announcements.send, args=(a,), daemon=True).start()
+        flash(request, f"Sending \"{a['subject']}\" to {len(announcements.audience(aid)[0])} users. Refresh to see progress.")
+    return back("/admin#announcements")
 
 
 @app.post("/admin/users/{uid}/admin")

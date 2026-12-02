@@ -65,6 +65,22 @@
   </nav>
 </div>
 
+<section class="card" id="announcements">
+  <div class="card-head"><div><h2>Announcements</h2><p class="muted">New-feature emails from <code>config/announcements.yaml</code>. Each user gets each one once, if they kept feature emails on. Preview first.</p></div></div>
+  {% for a in announcements|reverse %}
+  <div class="row" style="justify-content:space-between; gap:12px; padding:12px 0; border-top:1px solid var(--line); flex-wrap:wrap">
+    <div style="min-width:0"><b>{{ a.subject }}</b>
+      <div class="muted" style="font-size:12.5px">{{ a.id }} &middot; sent to {{ a.done }} &middot; {{ a.todo }} still to send</div></div>
+    <span class="row" style="gap:6px">
+      <form method="post" action="/admin/announcements/{{ a.id }}/preview"><button class="btn secondary sm"><svg class="i"><use href="#i-eye"/></svg>Email me a preview</button></form>
+      {% if a.todo %}<form method="post" action="/admin/announcements/{{ a.id }}/send" data-confirm="Email &quot;{{ a.subject }}&quot; to {{ a.todo }} users? This can't be undone.">
+        <button class="btn sm" {% if sending %}disabled{% endif %}><svg class="i"><use href="#i-mail"/></svg>Send to {{ a.todo }} users</button></form>
+      {% else %}<span class="chip ok">Sent</span>{% endif %}
+    </span>
+  </div>
+  {% else %}<p class="muted">No announcements yet. Add one to <code>config/announcements.yaml</code> and deploy.</p>{% endfor %}
+</section>
+
 {% if m.signals %}
 <section class="card signals">
   <div class="card-head"><div><h2>What to watch</h2><p class="muted">Signals worked out from the numbers below.</p></div></div>

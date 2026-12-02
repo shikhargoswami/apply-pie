@@ -344,7 +344,7 @@ def metrics(days: int = 30) -> dict:
                           "WHERE applied_at IS NOT NULL GROUP BY 1 ORDER BY c DESC")
         top_companies = ranked("SELECT company, COUNT(*) c FROM user_jobs WHERE emailed_at>=? GROUP BY company "
                                "ORDER BY c DESC", s)
-        not_features = ", ".join(f"'{k}'" for k in {*LOG_KINDS, "first_email", *ANON_EVENTS})
+        not_features = ", ".join(f"'{k}'" for k in {*LOG_KINDS, "first_email", "announcement_sent", *ANON_EVENTS})
         feature_use = ranked(f"SELECT kind, COUNT(*) c FROM events WHERE ts>=? AND kind NOT IN ({not_features}) "
                              "GROUP BY kind ORDER BY c DESC", s, limit=12)
 

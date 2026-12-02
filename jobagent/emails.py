@@ -92,3 +92,15 @@ def notice(title: str, message: str, *, eyebrow: str = APP_NAME, cta_label: str 
            "cta_label": cta_label, "cta_url": url}
     text = f"{title}\n\n{message}\n" + (f"\n{cta_label}: {url}\n" if cta_label else "")
     return _env.get_template("notice.html").render(ctx), text
+
+
+def announcement(a: dict) -> tuple[str, str]:
+    """(html, text) for a new-feature email (config/announcements.yaml)."""
+    url = f"{SITE_URL}{a.get('cta_path') or '/jobs?ref=announcement'}"
+    html = _env.get_template("announcement.html").render({**_common(a["subject"], a["what"][:120]), "a": a, "cta_url": url})
+    steps = "".join(f"{i}. {s}\n" for i, s in enumerate(a.get("how") or [], 1))
+    text = (f"{a['title']}\n\n{a['what']}\n" + (f"\nHow to use it:\n{steps}" if steps else "")
+            + (f"\nWhy it helps: {a['why']}\n" if a.get("why") else "")
+            + (f"\n{a['cta_label']}: {url}\n" if a.get("cta_label") else "")
+            + f"\nTurn off new-feature emails: {SITE_URL}/settings#updates\n")
+    return html, text

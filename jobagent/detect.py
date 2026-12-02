@@ -14,7 +14,7 @@ import logging
 import re
 import socket
 from dataclasses import dataclass, field
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urlsplit
 
 from . import browser
 from .http import Http
@@ -134,6 +134,34 @@ def describe(cfg: dict) -> str:
     if cfg["ats"] == "browser":
         return f"careers page via headless browser ({cfg['url']})"
     return f"{cfg['ats'].title()} ({cfg.get('slug', '')})"
+
+
+BOARD_PAGES = {
+    "greenhouse": "https://job-boards.greenhouse.io/{slug}",
+    "lever": "https://jobs.lever.co/{slug}",
+    "ashby": "https://jobs.ashbyhq.com/{slug}",
+    "smartrecruiters": "https://jobs.smartrecruiters.com/{slug}",
+    "oracle": "https://{host}/hcmUI/CandidateExperience/en/sites/{site_number}/jobs",
+    "amazon": "https://www.amazon.jobs/en/",
+    "atlassian": "https://www.atlassian.com/company/careers/all-jobs",
+}
+
+
+def careers_url(cfg: dict | None) -> str | None:
+    """The public page that lists this company's jobs, for people to open. A `careers` link in the
+    config wins, for boards whose hosted page is gone even though their job feed still works."""
+    if cfg and cfg.get("careers"):
+        return cfg["careers"]
+    ats = (cfg or {}).get("ats")
+    if ats in BOARD_PAGES:
+        return BOARD_PAGES[ats].format(**cfg)
+    if ats == "workday":
+        return cfg.get("origin") or f"https://{cfg['host']}/{cfg['site']}"
+    if ats == "browser":  # the search page without our role/page placeholders
+        u = urlsplit(cfg["url"])
+        return f"{u.scheme}://{u.netloc}{u.path}"
+    return None
+
 
 
 def verify_company(name: str, url: str | None, roles: list[str], exclude: list[str],

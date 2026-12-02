@@ -53,6 +53,11 @@ CREATE INDEX IF NOT EXISTS events_user_ts ON events (user_id, ts);
 -- Built-in companies already added once, so a later release adds new ones without
 -- bringing back built-ins an admin removed.
 CREATE TABLE IF NOT EXISTS seeded_companies (name TEXT PRIMARY KEY);
+-- Which user got which new-feature email (config/announcements.yaml), so nobody gets one twice.
+CREATE TABLE IF NOT EXISTS announcement_sends (
+    announcement_id TEXT NOT NULL, user_id INTEGER NOT NULL, sent_at TEXT,
+    PRIMARY KEY (announcement_id, user_id)
+);
 CREATE TABLE IF NOT EXISTS notifications (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER, created_at TEXT, level TEXT, message TEXT, read INTEGER DEFAULT 0
@@ -181,6 +186,7 @@ def delete_user(uid: int) -> None:
     with connect() as con:
         for sql in ("DELETE FROM user_jobs WHERE user_id=?", "DELETE FROM runs WHERE user_id=?",
                     "DELETE FROM notifications WHERE user_id=?", "DELETE FROM events WHERE user_id=?",
+                    "DELETE FROM announcement_sends WHERE user_id=?",
                     "UPDATE companies SET added_by=NULL WHERE added_by=?", "DELETE FROM users WHERE id=?"):
             con.execute(sql, (uid,))
 
@@ -412,3 +418,16 @@ def unread_notifications(uid: int) -> list[dict]:
 def dismiss_notifications(uid: int) -> None:
     with connect() as con:
         con.execute("UPDATE notifications SET read=1 WHERE user_id=?", (uid,))
+
+
+# ---------------------------------------------------------------- new-feature emails
+
+def announcement_recipients(announcement_id: str) -> set[int]:
+    with connect() as con:
+        return {r[0] for r in con.execute("SELECT user_id FROM announcement_sends WHERE announcement_id=?",
+                                          (announcement_id,))}
+
+
+def mark_announcement_sent(announcement_id: str, uid: int) -> None:
+    with connect() as con:
+        con.execute("INSERT OR IGNORE INTO announcement_sends VALUES (?,?,?)", (announcement_id, uid, now_iso()))
