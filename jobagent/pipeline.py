@@ -83,7 +83,7 @@ def fetch_all(companies: list[dict], ctx: Ctx) -> list[SourceResult]:
     browser = [c for c in companies if c["ats"] == "browser"]
     with ThreadPoolExecutor(max_workers=8) as pool:
         results = list(pool.map(lambda c: fetch_company(c, ctx), api))
-    with ThreadPoolExecutor(max_workers=2) as pool:
+    with ThreadPoolExecutor(max_workers=1) as pool:  # one Chromium at a time (browser._slots)
         results += list(pool.map(lambda c: fetch_company(c, ctx), browser))
     return results
 
