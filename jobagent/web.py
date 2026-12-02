@@ -26,7 +26,7 @@ from .auth import (gate_limiter, hash_password, login_limiter, password_stamp, r
                    reset_token, session_secret, signup_open, verify_password)
 from .config import (APP_ENV, APP_NAME, APP_VERSION, POPULAR_ROLES, PREFETCH_MINUTES, REPORTS_DIR, SITE_URL, access_codes,
                      private_mode)
-from .detect import count_matching, describe, verify_company
+from .detect import careers_url, count_matching, describe, verify_company
 from .housekeeping import REPORT_DAYS
 from .mailer import send_report, mail_configured
 from .models import Job
@@ -613,7 +613,8 @@ def _matching_note(n: int | None, region: str | None) -> str:
 def companies_page(request: Request, user=Depends(current_user)):
     companies = store.list_companies()
     checking = any(c["status"] == "checking" for c in companies)
-    return render(request, "companies.html", user, companies=companies, checking=checking, describe=describe)
+    return render(request, "companies.html", user, companies=companies, checking=checking, describe=describe,
+                  careers_url=careers_url)
 
 
 @app.post("/companies/add")
