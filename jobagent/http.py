@@ -48,6 +48,7 @@ class Http:
         self.client = httpx.Client(timeout=timeout, follow_redirects=True)
         self._last_hit: dict[str, float] = {}
         self.browser_on_rate_limit = False  # set only for the final retry of still-limited companies
+        self._session = None  # (origin, browser.Session) reused during that retry
         self._lock = threading.Lock()
 
     def _headers(self, extra: dict | None) -> dict:
@@ -74,6 +75,8 @@ class Http:
 
     def request(self, method: str, url: str, *, json_body=None, params=None,
                 headers: dict | None = None, browser_origin: str | None = None) -> httpx.Response | dict:
+        if self.browser_on_rate_limit and self._session and self._session[0] == browser_origin:
+            return self._session[1].fetch(method, url, json_body, params)  # this company already needed it
         last_exc: Exception | None = None
         for attempt in range(self.retries + 1):
             self._throttle(url)
@@ -88,20 +91,34 @@ class Http:
                 if r.status_code not in RETRY_STATUSES and r.status_code not in BLOCKED_STATUSES:
                     r.raise_for_status()
                 last_exc = httpx.HTTPStatusError(f"HTTP {r.status_code}", request=r.request, response=r)
+                if r.status_code in {401, 403} or (r.status_code == 429 and self.browser_on_rate_limit):
+                    break  # retrying won't help; go to the browser fallback
                 retry_after = r.headers.get("Retry-After", "")
                 if retry_after.isdigit():
                     time.sleep(min(int(retry_after), 60))
-                if r.status_code in {401, 403}:
-                    break  # retrying won't help; go to the browser fallback
             time.sleep((2 ** attempt) + random.uniform(0, 1))
 
         rate_limited = getattr(getattr(last_exc, "response", None), "status_code", None) == 429
         if browser_origin and (not rate_limited or self.browser_on_rate_limit):
             from . import browser
+            if rate_limited:  # the final retry: one browser page per company, reused for all its requests
+                return self._browser_session(browser_origin).fetch(method, url, json_body, params)
 
             log.info("Falling back to headless browser for %s", url)
             return browser.fetch_via_browser(browser_origin, method, url, json_body, params)
         raise Blocked(str(last_exc))
+
+    def _browser_session(self, origin: str):
+        from . import browser
+        if not self._session or self._session[0] != origin:
+            self.close_browser()  # at most one Chromium at a time
+            self._session = (origin, browser.Session(origin))
+        return self._session[1]
+
+    def close_browser(self) -> None:
+        if self._session:
+            session, self._session = self._session[1], None
+            session.close()
 
     def get_json(self, url: str, **kw):
         r = self.request("GET", url, **kw)

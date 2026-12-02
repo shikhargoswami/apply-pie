@@ -306,12 +306,15 @@ Many sites block automated access. Apply Pie works in layers, from the cheapest 
 1. **Official hiring-platform APIs.** Most careers pages run on a hiring platform. Apply Pie reads the same public
    job data those pages load: Greenhouse (102 companies), Workday (46), Ashby (34), Lever (20), SmartRecruiters (12),
    Oracle Recruiting (JPMorgan), plus custom sources for Amazon and Atlassian. On Workday, each role gets its own
-   share of job-detail lookups, so one busy role can't crowd out the others. Postings whose listing already shows
-   a place outside India ("Austin, TX") aren't opened at all: on a sample of NVIDIA, Cisco, Adobe, PayPal and Visa
-   that is 69% fewer requests, and far fewer rate limits.
+   On Workday, each search asks Workday itself for India jobs only (its country filter on 31 of 46 sites, its list
+   of Indian locations on the rest) and reads **every** one, with no caps; checked against a full crawl (PayPal 9/9,
+   Nike 25/25). A job's detail page is saved and reused by later searches, so Workday is only asked about new
+   postings. Oracle (JPMorgan) reads every page, newest first, until jobs are older than the cut-off.
 2. **Polite behaviour.** Real browser headers, at least 0.6 s between requests to the same site, retries with
-   exponential backoff, and respect for the site's "retry after" signal. A "429 Too Many Requests" means slow
-   down: the request is dropped after the retries, never escalated to a browser.
+   exponential backoff, and respect for the site's "retry after" signal. All Workday sites share one pace (one
+   request a second), because Workday limits per client across its customers. A company that still answers
+   "429 Too Many Requests" is retried at the end of the search after a pause, and if it is still refused, once more
+   through a browser page kept open for all of that company's requests, so no company drops out of the day.
 3. **Real-browser fallback.** Only if a site blocks the request outright (401 or 403), it is replayed from inside
    a real headless Chrome page on that careers site.
 4. **Full browser reading** for JavaScript-only sites: Microsoft, Google, Goldman Sachs and Uber.
@@ -893,6 +896,7 @@ Both sites run in **private mode** (`PRIVATE_MODE=1`, set per site in `deploy/st
 | 2 Dec 2026 | Careers-page links | Every company on the Companies tab opens its careers page; all 221 links checked |
 | 2 Dec 2026 | Feature announcements | New-feature emails written in `config/announcements.yaml`, previewed and sent from the admin page, once per user, with an opt-out in Settings |
 | 2 Dec 2026 | Fast website during searches | Search moved to its own low-priority process; rate limits no longer open Chromium; Workday detail requests cut 69%; one Chromium at a time; server keeps the website in RAM; containers reap exited Chromium processes (271 zombies found) |
+| 2 Dec 2026 | No job left behind | Workday reads every India job through its own filters (no caps, verified against a full crawl); saved detail pages; shared Workday pace; rate-limited companies retried, then rescued through one reused browser page; Oracle reads every page; India check knows states and more cities |
 
 ---
 

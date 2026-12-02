@@ -66,7 +66,8 @@ def _child_init() -> None:
 
 
 def _fetch_here(companies: list[dict], roles: list[str], max_age: int) -> list[SourceResult]:
-    ctx = Ctx(roles=roles, title_ok=build_title_matcher(roles, []), http=Http(), max_age_days=max_age)
+    ctx = Ctx(roles=roles, title_ok=build_title_matcher(roles, []), http=Http(), max_age_days=max_age,
+              details=store.JobDetails())
     return fetch_all(companies, ctx)
 
 
@@ -98,8 +99,11 @@ def fetch_all(companies: list[dict], ctx: Ctx) -> list[SourceResult]:
         if still:  # last resort, so no company drops out of the day: the browser, one company at a time
             log.info("%d companies still rate-limited; retrying through the browser", len(still))
             ctx.http.browser_on_rate_limit = True
-            for i in still:
-                results[i] = fetch_company(api[i], ctx)
+            try:
+                for i in still:
+                    results[i] = fetch_company(api[i], ctx)
+            finally:
+                ctx.http.close_browser()
     with ThreadPoolExecutor(max_workers=1) as pool:  # one Chromium at a time (browser._slots)
         results += list(pool.map(lambda c: fetch_company(c, ctx), browser))
     return results

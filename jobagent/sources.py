@@ -33,6 +33,7 @@ class Ctx:
     india_only: bool = True
     limit: int | None = None  # stop after this many jobs (verification)
     abroad: bool = False  # also accept jobs outside India (international companies)
+    details: object | None = None  # remembers job detail pages between searches (store.JobDetails)
 
     @property
     def cutoff(self) -> datetime:
@@ -199,7 +200,11 @@ def workday(c: dict, ctx: Ctx) -> list[Job]:
                 if ctx.too_old(parse_relative_posted(p.get("postedOn", ""))):
                     continue
                 seen.add(path)
-                info = ctx.http.get_json(f"{api}{path}", browser_origin=origin).get("jobPostingInfo", {})
+                info = ctx.details.get(f"{api}{path}") if ctx.details else None
+                if info is None:  # only jobs not seen in an earlier search cost a request
+                    info = ctx.http.get_json(f"{api}{path}", browser_origin=origin).get("jobPostingInfo", {})
+                    if ctx.details:
+                        ctx.details.put(f"{api}{path}", info)
                 countries = [(info.get("country") or {}).get("descriptor", ""),
                              ((info.get("jobRequisitionLocation") or {}).get("country") or {}).get("descriptor", "")]
                 if not ctx.region_ok(*countries, info.get("location", ""), *(info.get("additionalLocations") or [])):
