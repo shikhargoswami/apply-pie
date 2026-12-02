@@ -58,7 +58,7 @@ class Session:
     def fetch(self, method: str, url: str, body=None, params=None):
         if params:
             url = f"{url}{'&' if '?' in url else '?'}{urlencode(params)}"
-        for attempt in range(3):
+        for attempt in range(4):
             try:
                 text = self.page.evaluate(
                     """async ([method, url, body]) => {
@@ -72,12 +72,17 @@ class Session:
                 )
                 return json.loads(text)
             except Exception as e:
-                # Some careers pages redirect themselves after loading (e.g. GE HealthCare), which kills the
-                # request in flight; wait for the new page to settle and ask again.
-                if "context was destroyed" not in str(e) or attempt == 2:
+                if attempt == 3:
                     raise
-                self.page.wait_for_load_state("domcontentloaded", timeout=30000)
-                self.page.wait_for_timeout(2000)
+                if "HTTP 429" in str(e):  # rate-limited even here (Micron): back off and ask again
+                    self.page.wait_for_timeout(20000 * (attempt + 1))
+                elif "context was destroyed" in str(e):
+                    # Some careers pages redirect themselves after loading (e.g. GE HealthCare), which kills
+                    # the request in flight; wait for the new page to settle and ask again.
+                    self.page.wait_for_load_state("domcontentloaded", timeout=30000)
+                    self.page.wait_for_timeout(2000)
+                else:
+                    raise
 
     def close(self) -> None:
         self._browser.__exit__(None, None, None)

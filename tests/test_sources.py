@@ -273,3 +273,22 @@ def test_browser_session_retries_when_the_page_redirects_itself():
     s.page = Page()
     assert s.fetch("POST", "https://x.wd1.myworkdayjobs.com/wday/cxs/x/y/jobs", {}) == {"jobPostings": []}
     assert Page.calls == 2
+
+
+def test_browser_session_waits_and_retries_when_rate_limited():
+    from jobagent import browser
+
+    class Page:
+        calls, waited = 0, []
+        def evaluate(self, script, args):
+            Page.calls += 1
+            if Page.calls < 3:
+                raise RuntimeError("Page.evaluate: Error: HTTP 429")
+            return '{"ok": true}'
+        def wait_for_load_state(self, *a, **k): pass
+        def wait_for_timeout(self, ms): Page.waited.append(ms)
+
+    s = browser.Session.__new__(browser.Session)
+    s.page = Page()
+    assert s.fetch("GET", "https://x.wd1.myworkdayjobs.com/wday/cxs/x/y/job/1") == {"ok": True}
+    assert Page.waited == [20000, 40000]
