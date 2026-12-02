@@ -53,6 +53,8 @@ CREATE INDEX IF NOT EXISTS events_user_ts ON events (user_id, ts);
 -- Built-in companies already added once, so a later release adds new ones without
 -- bringing back built-ins an admin removed.
 CREATE TABLE IF NOT EXISTS seeded_companies (name TEXT PRIMARY KEY);
+-- Job detail pages already downloaded (Workday), so later searches don't ask the site again.
+CREATE TABLE IF NOT EXISTS job_details (url TEXT PRIMARY KEY, data TEXT NOT NULL, fetched_at TEXT NOT NULL);
 -- Which user got which new-feature email (config/announcements.yaml), so nobody gets one twice.
 CREATE TABLE IF NOT EXISTS announcement_sends (
     announcement_id TEXT NOT NULL, user_id INTEGER NOT NULL, sent_at TEXT,
@@ -387,6 +389,7 @@ def prune(run_days: int, read_notification_days: int, unread_notification_days: 
                             (ago(read_notification_days), ago(unread_notification_days))).rowcount
         events = con.execute("DELETE FROM events WHERE (kind IN ('req','probe','gate_view') AND ts < ?) OR ts < ?",
                              (ago(request_log_days), ago(event_days))).rowcount
+        con.execute("DELETE FROM job_details WHERE fetched_at < ?", (ago(request_log_days),))  # re-read monthly
     return {"runs_deleted": runs, "notifications_deleted": notes, "events_deleted": events}
 
 
@@ -431,3 +434,17 @@ def announcement_recipients(announcement_id: str) -> set[int]:
 def mark_announcement_sent(announcement_id: str, uid: int) -> None:
     with connect() as con:
         con.execute("INSERT OR IGNORE INTO announcement_sends VALUES (?,?,?)", (announcement_id, uid, now_iso()))
+
+
+class JobDetails:
+    """Job detail pages saved between searches. A posting's details rarely change, and most postings stay
+    open for weeks, so after the first search a site is asked only about new postings."""
+
+    def get(self, url: str) -> dict | None:
+        with connect() as con:
+            r = con.execute("SELECT data FROM job_details WHERE url=?", (url,)).fetchone()
+        return json.loads(r["data"]) if r else None
+
+    def put(self, url: str, data: dict) -> None:
+        with connect() as con:
+            con.execute("INSERT OR REPLACE INTO job_details VALUES (?,?,?)", (url, json.dumps(data), now_iso()))

@@ -168,7 +168,8 @@ def test_still_rate_limited_companies_fall_back_to_the_browser(monkeypatch):
     from types import SimpleNamespace
     from jobagent import pipeline
     from jobagent.models import SourceResult
-    ctx = SimpleNamespace(http=SimpleNamespace(browser_on_rate_limit=False))
+    closed = []
+    ctx = SimpleNamespace(http=SimpleNamespace(browser_on_rate_limit=False, close_browser=lambda: closed.append(1)))
     seen = []
 
     def fake(c, ctx_):
@@ -180,6 +181,7 @@ def test_still_rate_limited_companies_fall_back_to_the_browser(monkeypatch):
     monkeypatch.setattr(pipeline.time, "sleep", lambda s: None)
     results = pipeline.fetch_all([{"name": "Busy", "ats": "workday"}], ctx)
     assert seen == [False, False, True] and not results[0].error         # paced retry, then the browser
+    assert closed == [1]                                                 # the browser is closed afterwards
 
 
 
@@ -200,3 +202,55 @@ def test_oracle_reads_past_the_first_50_until_jobs_get_too_old():
     jobs = oracle({"name": "Bank", "ats": "oracle", "host": "x.oraclecloud.com", "site_number": "CX"},
                   _ctx(FakeHttp(get=get), ["Business Analyst"]))
     assert len(jobs) == 120                                              # 3 pages read, stopped at old jobs
+
+
+def test_last_resort_reuses_one_browser_page_per_company(monkeypatch):
+    import httpx
+    from jobagent import browser, http
+    monkeypatch.setattr(http.time, "sleep", lambda s: None)
+    opened, fetched, closed = [], [], []
+
+    class FakeSession:
+        def __init__(self, origin):
+            opened.append(origin)
+
+        def fetch(self, method, url, body=None, params=None):
+            fetched.append(url)
+            return {"ok": url}
+
+        def close(self):
+            closed.append(1)
+
+    monkeypatch.setattr(browser, "Session", FakeSession)
+    sent = []
+    client = http.Http(retries=3)
+    client.client = httpx.Client(transport=httpx.MockTransport(lambda req: sent.append(1) or httpx.Response(429)))
+    client.browser_on_rate_limit = True
+    for n in range(3):
+        assert client.get_json(f"https://a.example/job/{n}", browser_origin="https://a.example") == {"ok": f"https://a.example/job/{n}"}
+    assert opened == ["https://a.example"] and len(fetched) == 3        # one page, three requests through it
+    assert len(sent) == 1                                                # after the first 429, straight to the page
+    client.get_json("https://b.example/x", browser_origin="https://b.example")
+    assert opened == ["https://a.example", "https://b.example"] and closed == [1]  # one Chromium at a time
+    client.close_browser()
+    assert closed == [1, 1]
+
+
+def test_workday_detail_pages_are_read_once_across_searches():
+    facets = [{"facetParameter": "Location_Country", "values": [{"descriptor": "India", "id": "in"}]}]
+    saved = {}
+
+    class Details:
+        get = saved.get
+
+        def put(self, url, data):
+            saved[url] = data
+
+    for run in range(2):
+        http = _workday_site(facets, ["Data Analyst"] * 5)
+        ctx = _ctx(http, ["Data Analyst"])
+        ctx.details = Details()
+        assert len(workday(WD, ctx)) == 5                                # same jobs both times
+        gets = [c for c in http.calls if c[0] == "GET"]
+        assert len(gets) == (5 if run == 0 else 0)                       # second search asks Workday for no details
+
