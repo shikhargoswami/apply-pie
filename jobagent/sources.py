@@ -145,6 +145,13 @@ def smartrecruiters(c: dict, ctx: Ctx) -> list[Job]:
 
 # ------------------------------------------------------------------ Workday
 
+def _clearly_abroad(locations: str) -> bool:
+    """A Workday listing's location names a place outside India ("Austin, TX"), as opposed to India,
+    several places ("3 Locations") or "Remote", which only the detail page can settle."""
+    text = locations.strip().lower()
+    return bool(text) and not is_india(text) and "location" not in text and "remote" not in text
+
+
 def workday(c: dict, ctx: Ctx) -> list[Job]:
     host, tenant, site = c["host"], c["tenant"], c["site"]
     api = f"https://{host}/wday/cxs/{tenant}/{site}"
@@ -165,6 +172,8 @@ def workday(c: dict, ctx: Ctx) -> list[Job]:
                     continue
                 if ctx.too_old(parse_relative_posted(p.get("postedOn", ""))):
                     continue
+                if ctx.india_filter and _clearly_abroad(p.get("locationsText", "")):
+                    continue  # most postings at global companies; skipping them avoids Workday's rate limits
                 if details >= per_role:
                     break
                 seen.add(path)
