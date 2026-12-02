@@ -235,6 +235,7 @@ previous period.
 
 | Section | What it answers |
 |---|---|
+| **Announcements** (top of the page) | New-feature emails from `config/announcements.yaml`: sent / still to send per announcement; "Email me a preview" and "Send to N users" |
 | **What to watch** | Plain-language flags: weak landing click-through, sign-up form abandonment, onboarding drop-off, slow time to first email, searches near their 45-minute head start, low memory, full disk, slow pages, errors, failing sources, unsent emails, low sign-up rate, poor retention |
 | **Growth** | Visitors (vulnerability scanners and visits that stop at the private-beta access-code page aren't counted; the page header shows how many were left out), sign-ups, visitor → sign-up conversion, active users; visitors per day; total accounts |
 | **Sign-up funnel** | Visited → opened sign-up → started the form → created account → finished onboarding → first job email → marked applied, with step-to-step conversion |
@@ -244,7 +245,6 @@ previous period.
 | **Acquisition** | Traffic sources (referrers and `?ref=` / `?utm_source=`), top pages, devices |
 | **Value delivered** | Emails, jobs delivered, applications, apply rate; delivered vs applied per day; freshness and abroad share; application pipeline; feature use; top companies; roles searched; experience levels |
 | **Scale & health** | Time to search every company vs its 45-minute head start, response times per page, errors, memory, disk, database, search outcomes, failing sources |
-| **Announcements** | New-feature emails from `config/announcements.yaml`: sent / still to send per announcement; "Email me a preview" and "Send to N users" |
 | **Users** | Every account: joined, last seen, roles, jobs delivered and applied; make or remove admins |
 
 The first account is the admin; more can be added from the Users table or with `python -m jobagent admin <email>`.
