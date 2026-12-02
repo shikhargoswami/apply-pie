@@ -1,0 +1,71 @@
+"""New-feature emails: content, who gets them, never twice, admin-only sending."""
+from conftest import signup
+from jobagent import announcements
+
+A = {"id": "t-1", "subject": "New: careers links", "title": "Careers links", "what": "Each company links to its page.",
+     "how": ["Open Companies", "Tap the arrow"], "why": "Saves you a search.", "cta_label": "Open Companies",
+     "cta_path": "/companies?ref=announcement"}
+
+
+def _user(db, email, **settings):
+    from jobagent.auth import hash_password
+    uid = db.create_user(email, hash_password("secret123"), "")
+    db.save_user_settings(uid, {"roles": ["PM"], "onboarded": True, **settings})
+    return db.get_user(uid)
+
+
+def test_every_announcement_in_the_file_is_complete():
+    items = announcements.load()
+    assert items and len({a["id"] for a in items}) == len(items)
+    for a in items:
+        assert {"id", "subject", "title", "what"} <= a.keys() and a.get("cta_path", "/").startswith("/")
+
+
+def test_email_explains_what_how_and_why():
+    from jobagent.emails import announcement
+    html, text = announcement(A)
+    for part in ("Careers links", "How to use it", "Tap the arrow", "Why it helps", "Saves you a search",
+                 "/companies?ref=announcement", "/settings?ref=email#updates"):
+        assert part in html, part
+    assert "1. Open Companies" in text and "Turn off new-feature emails" in text
+
+
+def test_sent_once_only_to_people_who_want_it(db, monkeypatch):
+    on, off = _user(db, "on@example.com"), _user(db, "off@example.com", product_updates=False)
+    flaky = _user(db, "flaky@example.com", email_to="inbox@example.com")
+    sent, down = [], {"inbox@example.com"}
+
+    def fake_send(to, subject, html, attachment, text=""):
+        if to in down:
+            raise OSError("mail server down")
+        sent.append(to)
+
+    monkeypatch.setattr(announcements, "send_report", fake_send)
+    assert announcements.send(A) == {"status": "done", "sent": 1, "failed": 1}
+    assert sent == ["on@example.com"]                                   # off is skipped; flaky failed
+    down.clear()
+    assert announcements.send(A)["sent"] == 1 and sent[-1] == "inbox@example.com"  # only the one that failed
+    assert announcements.send(A)["sent"] == 0                           # nobody gets it twice
+    assert db.announcement_recipients("t-1") == {on["id"], flaky["id"]} and off["id"] not in db.announcement_recipients("t-1")
+
+
+def test_admin_previews_and_sends_others_cannot(client, db, monkeypatch):
+    sent = []
+    monkeypatch.setattr(announcements, "send_report", lambda to, subject, *a, **k: sent.append((to, subject)))
+    monkeypatch.setattr(announcements, "load", lambda: [A])
+    signup(client)                                                      # first account = admin
+    assert "Send to 1 users" in client.get("/admin").text
+    client.post("/admin/announcements/t-1/preview")
+    assert sent == [("a@example.com", "[Preview] New: careers links")]
+    assert not db.announcement_recipients("t-1")                       # a preview marks nobody
+    assert client.post("/admin/announcements/nope/send").status_code == 404
+    client.post("/logout")
+    signup(client, email="b@example.com")
+    assert client.post("/admin/announcements/t-1/send").status_code == 403
+
+
+def test_settings_switch_turns_feature_emails_off(client, db):
+    signup(client)
+    client.post("/settings", data={"roles": "PM", "years_experience": "3", "message_template": "Hi {role}"})
+    assert db.user_settings(db.get_user_by_email("a@example.com"))["product_updates"] is False
+    assert 'id="updates"' in client.get("/settings").text
