@@ -83,12 +83,13 @@
             {% if c.last_error %}<span class="status-dot bad"></span> <span style="color:var(--bad)">last search failed</span>
             {% elif c.last_found is not none %}<span class="status-dot ok"></span> {{ c.last_found }} matching
             {% else %}<span class="status-dot"></span> <span class="muted">not searched yet</span>{% endif %}</span>
-          {% if user.is_admin or c.added_by == user.id %}
           <span class="row" style="gap:2px; flex-wrap:nowrap">
+            {% set link = careers_url(c.config) %}{% if link %}<a class="btn ghost sm" href="{{ link }}" target="_blank" rel="noopener" title="Open {{ c.name }}'s careers page" aria-label="Open {{ c.name }}'s careers page"><svg class="i"><use href="#i-external"/></svg></a>{% endif %}
+            {% if user.is_admin or c.added_by == user.id %}
             <form method="post" action="/companies/{{ c.id }}/toggle"><button class="btn ghost sm" title="{{ 'Pause' if c.enabled else 'Resume' }}"><svg class="i"><use href="#i-{{ 'pause' if c.enabled else 'play' }}"/></svg></button></form>
             {% if c.origin == "user" or user.is_admin %}<form method="post" action="/companies/{{ c.id }}/delete" data-confirm="Remove {{ c.name }} from the search?"><button class="btn ghost sm" title="Remove"><svg class="i"><use href="#i-trash"/></svg></button></form>{% endif %}
+            {% endif %}
           </span>
-          {% endif %}
         </div>
       </div>
     </article>
