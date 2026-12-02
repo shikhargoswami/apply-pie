@@ -351,6 +351,9 @@ or a restart never re-sends, and anyone whose email failed is tried again on the
 "Email me when a new feature launches" on (Settings, on by default) get it, at the address their daily email goes to.
 Every announcement email has a link to turn these off.
 
+The newest announcements about the Companies tab (button pointing to `/companies`) also appear as a **What's new**
+card at the top of that tab, for everyone, so the feature is explained where it's used.
+
 ---
 
 ## 8. User journeys

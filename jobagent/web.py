@@ -613,8 +613,10 @@ def _matching_note(n: int | None, region: str | None) -> str:
 def companies_page(request: Request, user=Depends(current_user)):
     companies = store.list_companies()
     checking = any(c["status"] == "checking" for c in companies)
+    # The newest feature announcements about this tab, shown on top of it (config/announcements.yaml).
+    news = [a for a in reversed(announcements.load()) if (a.get("cta_path") or "").startswith("/companies")][:2]
     return render(request, "companies.html", user, companies=companies, checking=checking, describe=describe,
-                  careers_url=careers_url)
+                  careers_url=careers_url, news=news)
 
 
 @app.post("/companies/add")

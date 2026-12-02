@@ -69,3 +69,13 @@ def test_settings_switch_turns_feature_emails_off(client, db):
     client.post("/settings", data={"roles": "PM", "years_experience": "3", "message_template": "Hi {role}"})
     assert db.user_settings(db.get_user_by_email("a@example.com"))["product_updates"] is False
     assert 'id="updates"' in client.get("/settings").text
+
+
+def test_companies_tab_shows_its_announcement_on_top(client, monkeypatch):
+    other = {**A, "id": "t-2", "title": "Jobs tab news", "cta_path": "/jobs"}
+    monkeypatch.setattr(announcements, "load", lambda: [A, other])
+    signup(client)
+    page = client.get("/companies").text
+    assert "What's new" in page and "Careers links" in page and "Tap the arrow" in page
+    assert page.index("Careers links") < page.index("Add a company")          # on top
+    assert "Jobs tab news" not in page                                        # only this tab's news
