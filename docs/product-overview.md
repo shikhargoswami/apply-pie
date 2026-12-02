@@ -306,11 +306,14 @@ Many sites block automated access. Apply Pie works in layers, from the cheapest 
 1. **Official hiring-platform APIs.** Most careers pages run on a hiring platform. Apply Pie reads the same public
    job data those pages load: Greenhouse (102 companies), Workday (46), Ashby (34), Lever (20), SmartRecruiters (12),
    Oracle Recruiting (JPMorgan), plus custom sources for Amazon and Atlassian. On Workday, each role gets its own
-   share of job-detail lookups, so one busy role can't crowd out the others.
+   share of job-detail lookups, so one busy role can't crowd out the others. Postings whose listing already shows
+   a place outside India ("Austin, TX") aren't opened at all: on a sample of NVIDIA, Cisco, Adobe, PayPal and Visa
+   that is 69% fewer requests, and far fewer rate limits.
 2. **Polite behaviour.** Real browser headers, at least 0.6 s between requests to the same site, retries with
-   exponential backoff, and respect for the site's "retry after" signal.
-3. **Real-browser fallback.** If a site refuses (401, 403 or 429), the request is replayed from inside a real
-   headless Chrome page on that careers site.
+   exponential backoff, and respect for the site's "retry after" signal. A "429 Too Many Requests" means slow
+   down: the request is dropped after the retries, never escalated to a browser.
+3. **Real-browser fallback.** Only if a site blocks the request outright (401 or 403), it is replayed from inside
+   a real headless Chrome page on that careers site.
 4. **Full browser reading** for JavaScript-only sites: Microsoft, Google, Goldman Sachs and Uber.
 
 It never solves CAPTCHAs or logs in. Failures appear in the email's Source Status and on the Companies tab.
@@ -481,9 +484,9 @@ flowchart TB
         subgraph APP["app container (prod)"]
             WEB[FastAPI website<br/>Jinja pages]
             SCH[Scheduler<br/>search :15 · email :00]
-            PIPE[Pipeline<br/>fetch → filter → rank → report]
+            PIPE[Pipeline<br/>fetch in own low-priority process<br/>→ filter → rank → report]
             DET[Company verifier]
-            CHR[Headless Chrome<br/>max 2 pages]
+            CHR[Headless Chrome<br/>one at a time]
         end
         DEV[app-dev container<br/>same code, own data,<br/>no scheduled emails]
         DB[(SQLite<br/>data/jobagent.db)]
@@ -515,7 +518,7 @@ flowchart TB
 |---|---|---|
 | Website | `jobagent/web.py`, `templates/`, `static/` | Pages, forms, sessions, notifications, hosting the scheduler |
 | Scheduler | `web.py` (APScheduler) | At :15, searches for the users due next hour; at :00, emails them |
-| Pipeline | `pipeline.py` | Fetch once for all users' roles (or reuse a search under 2 h old), then per-user selection, report, email and history; tracks whose search is running |
+| Pipeline | `pipeline.py` | Fetch once for all users' roles (or reuse a search under 2 h old) in a separate, lower-priority process so the website stays fast, then per-user selection, report, email and history; tracks whose search is running |
 | Source adapters | `sources.py` | One adapter per platform; turns each into a common `Job` |
 | HTTP client | `http.py` | Headers, per-site throttling, retries, browser fallback |
 | Browser | `browser.py` | Headless Chromium: API calls from inside a page, scraping JS sites |
@@ -645,7 +648,7 @@ admin removed are **not** brought back.
 |---|---|
 | Companies | 221 (144 India, 77 international) |
 | Full search time on the server | About 15–30 min (the 103 companies added on 30 Nov took ~10 min on a laptop). Shown on the admin page against the 45-minute head start. |
-| Memory headroom during a search | ~280 MB free on the 1 GB VM |
+| Server under a search | 1 GB RAM and a shared CPU: the host takes 60–78% of the CPU under load (`st` in `vmstat`). Before 2 Dec, Chromium launched for every Workday rate limit pushed the website into swap and pages took 5–12 s. Now: search in its own `nice 10` process, one Chromium at a time, no browser for rate limits, `vm.swappiness=10` |
 | Users | Designed for tens. At most one full crawl every 2 hours, shared by everyone due in that window. |
 | Data | One SQLite file (well under 1 MB today); gzip backups, newest 10 kept. See [Storage](#96-storage-and-housekeeping). |
 
@@ -794,8 +797,8 @@ Both sites run in **private mode** (`PRIVATE_MODE=1`, set per site in `deploy/st
 - Run the app container as a non-root user, so headless Chromium can keep its sandbox; automated dependency and image vulnerability scanning.
 - Terms of Service, consent and an 18+ confirmation at sign-up, a grievance contact, and a privacy policy reviewed
   for India's DPDP Act before public launch.
-- Review the browser fallback that retries requests a site refused, and identify as Apply Pie, to stay within
-  careers sites' terms of use.
+- Review the browser fallback for 401/403 refusals (rate limits no longer use it), and identify as Apply Pie, to stay
+  within careers sites' terms of use.
 - Switch off the temporary web server access log once its purpose is served.
 
 ---
@@ -833,9 +836,10 @@ Both sites run in **private mode** (`PRIVATE_MODE=1`, set per site in `deploy/st
 | Parsing | Experience and relocation are read from free text, so some will be missed or misread | Tests built from real postings; opt-in for unknown experience |
 | Open sign-up | Abuse of the email feature (no verification yet) | Email verification and rate limits are the top roadmap item |
 | Single server | One VM, no off-site backups, Ubuntu 20.04 out of support | Off-site backups, uptime monitoring, OS upgrade |
+| Small, shared CPU | The free Micro VM has 1 GB and loses most of its CPU to the host under load; searches compete with the website | Search isolated at low priority, lighter fetching; a larger VM (Ampere A1 or a small paid one) is the real fix |
 | Idle reclaim | Oracle can reclaim idle Always Free VMs | Daily activity; upgrading to Pay-As-You-Go (still free) removes the risk |
 | Sign-up bursts | Each new user's first search can need a full search; many sign-ups at once queue up | Queued searches reuse a recent one when it covers the roles; a separate worker for the new user's roles is on the roadmap |
-| Rate limits | Workday answers bursts with "429 Too Many Requests"; more email hours mean more crawls | 0.6 s between requests per site, back-off, at most one full crawl every 2 hours |
+| Rate limits | Workday answers bursts with "429 Too Many Requests"; more email hours mean more crawls | 0.6 s between requests per site, back-off, no browser on 429, Workday listings pre-filtered by location (69% fewer requests), at most one full crawl every 2 hours |
 | Terms of use | Some careers sites' terms forbid automated access, mainly a risk for the 4 browser-read sites | Prefer official job-board feeds; legal review before public launch |
 | Role coverage | The company list leans towards tech and product employers; some roles (e.g. healthcare, retail) will see few matches | Use the "roles visitors want" chart to add companies for unmet demand |
 | Anonymous events | Landing events can be spammed | Same-site check, bot filter and a 150-per-visitor daily cap |
@@ -888,6 +892,7 @@ Both sites run in **private mode** (`PRIVATE_MODE=1`, set per site in `deploy/st
 | 30 Nov 2026 | Per-person search status | Only the person searching sees "search running"; "Search now" queues instead of being refused |
 | 2 Dec 2026 | Careers-page links | Every company on the Companies tab opens its careers page; all 221 links checked |
 | 2 Dec 2026 | Feature announcements | New-feature emails written in `config/announcements.yaml`, previewed and sent from the admin page, once per user, with an opt-out in Settings |
+| 2 Dec 2026 | Fast website during searches | Search moved to its own low-priority process; rate limits no longer open Chromium; Workday detail requests cut 69%; one Chromium at a time; server keeps the website in RAM; containers reap exited Chromium processes (271 zombies found) |
 
 ---
 

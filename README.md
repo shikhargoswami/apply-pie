@@ -8,6 +8,9 @@
 💰 **Revenue, growth and fundraising plan** (what users will pay for, referral marketplace, employer side, phases):
 [docs/monetization-and-growth.md](docs/monetization-and-growth.md)
 
+🎤 **Interview preparation** (pitch, stories, experiments, PM/analyst questions with structured answers):
+[docs/interview-prep.md](docs/interview-prep.md)
+
 Apply Pie is a job-discovery service for **any role**: engineering, product, data, design, marketing, sales,
 operations and more. Every day it checks the **official careers sites** of 221 companies in India and abroad. It
 keeps only **new** jobs that match the user's roles and experience (nothing already sent is ever repeated) and
@@ -108,9 +111,10 @@ never trimmed.
 1. **Use the official careers APIs.** Most careers pages are front-ends for a hiring platform (Workday, Greenhouse,
    Lever, Ashby, SmartRecruiters, Oracle). The agent calls the same public JSON endpoints those pages use. They're
    built for public listings and rarely sit behind bot protection.
-2. **Behave like a polite browser.** Real browser headers, a delay between requests to the same site, retries with exponential backoff, and `Retry-After` is honoured.
-3. **Fall back to a real headless browser.** If a site answers 401/403/429, the request is replayed from inside a real
-   Chromium page on that careers site. Fully JavaScript-rendered sites (Microsoft, Google, Goldman Sachs, Uber, and
+2. **Behave like a polite browser.** Real browser headers, a delay between requests to the same site, retries with exponential backoff, and `Retry-After` is honoured. A 429 (rate limit) is never escalated to a browser.
+3. **Fall back to a real headless browser.** If a site answers 401/403, the request is replayed from inside a real
+   Chromium page on that careers site (one Chromium at a time; the whole search runs in a separate low-priority process
+   so the website stays fast). Fully JavaScript-rendered sites (Microsoft, Google, Goldman Sachs, Uber, and
    careers pages an admin adds) are read with Chromium directly.
 
 It does not solve CAPTCHAs or log in anywhere. If a site still blocks it, the failure appears in the email and on the Companies tab.
