@@ -226,13 +226,14 @@ def oracle(c: dict, ctx: Ctx) -> list[Job]:
     api = f"https://{host}/hcmRestApi/resources/latest"
     seen, jobs = set(), []
     for role in ctx.roles:
-        finder = (f"findReqs;siteNumber={site},limit=50,offset=0,sortBy=POSTING_DATES_DESC"
-                  + (f",keyword=\"{role}\"" if role else "")
-                  + (f",locationId={c['location_id']}" if c.get("location_id") and ctx.india_filter else ""))
-        data = ctx.http.get_json(f"{api}/recruitingCEJobRequisitions",
-                                 params={"onlyData": "true", "expand": "requisitionList", "finder": finder})
-        for item in data.get("items", []):
-            for r in item.get("requisitionList", []):
+        for offset in range(0, 5000, 50):  # every page, newest first, until the jobs get too old
+            finder = (f"findReqs;siteNumber={site},limit=50,offset={offset},sortBy=POSTING_DATES_DESC"
+                      + (f",keyword=\"{role}\"" if role else "")
+                      + (f",locationId={c['location_id']}" if c.get("location_id") and ctx.india_filter else ""))
+            data = ctx.http.get_json(f"{api}/recruitingCEJobRequisitions",
+                                     params={"onlyData": "true", "expand": "requisitionList", "finder": finder})
+            page = [r for item in data.get("items", []) for r in item.get("requisitionList", [])]
+            for r in page:
                 if r["Id"] in seen or not ctx.title_ok(r["Title"]):
                     continue
                 seen.add(r["Id"])
@@ -253,6 +254,8 @@ def oracle(c: dict, ctx: Ctx) -> list[Job]:
                                 desc, "oracle", r["Id"]))
                 if ctx.full(jobs):
                     return jobs
+            if len(page) < 50 or ctx.too_old(parse_date(page[-1].get("PostedDate"))):
+                break
     return jobs
 
 
