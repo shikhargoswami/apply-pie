@@ -41,14 +41,24 @@ class _Browser:
             _slots.release()
 
 
-def fetch_via_browser(origin: str, method: str, url: str, body=None, params=None):
-    """Open the careers site, then issue the API call from inside the page with fetch()."""
-    if params:
-        url = f"{url}{'&' if '?' in url else '?'}{urlencode(params)}"
-    with _Browser() as page:
-        page.goto(origin, wait_until="domcontentloaded", timeout=45000)
-        page.wait_for_timeout(2500)  # let any JS challenge set its cookies
-        text = page.evaluate(
+class Session:
+    """One Chromium page open on a careers site; API calls are made from inside it with fetch(). Opening the
+    browser is the slow, memory-heavy part, so a session is reused for all of one company's requests."""
+
+    def __init__(self, origin: str):
+        self._browser = _Browser()
+        self.page = self._browser.__enter__()
+        try:
+            self.page.goto(origin, wait_until="domcontentloaded", timeout=45000)
+            self.page.wait_for_timeout(2500)  # let any JS challenge set its cookies
+        except Exception:
+            self.close()
+            raise
+
+    def fetch(self, method: str, url: str, body=None, params=None):
+        if params:
+            url = f"{url}{'&' if '?' in url else '?'}{urlencode(params)}"
+        text = self.page.evaluate(
             """async ([method, url, body]) => {
                 const r = await fetch(url, {method, credentials: 'include',
                     headers: {'Content-Type': 'application/json', 'Accept': 'application/json'},
@@ -58,7 +68,19 @@ def fetch_via_browser(origin: str, method: str, url: str, body=None, params=None
             }""",
             [method, url, body],
         )
-    return json.loads(text)
+        return json.loads(text)
+
+    def close(self) -> None:
+        self._browser.__exit__(None, None, None)
+
+
+def fetch_via_browser(origin: str, method: str, url: str, body=None, params=None):
+    """One request from inside a freshly opened careers page."""
+    session = Session(origin)
+    try:
+        return session.fetch(method, url, body, params)
+    finally:
+        session.close()
 
 
 def render_links(url: str) -> str:

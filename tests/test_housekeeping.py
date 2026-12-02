@@ -105,3 +105,16 @@ def test_backup_is_compressed_restorable_and_capped(tmp_path):
     restored.write_bytes(gzip.decompress(newest.read_bytes()))
     with sqlite3.connect(restored) as con:
         assert con.execute("SELECT x FROM t").fetchone() == (42,)
+
+
+def test_saved_job_details_are_kept_a_month(db):
+    from datetime import datetime, timedelta, timezone
+    details = db.JobDetails()
+    details.put("https://x/job/1", {"title": "PM"})
+    assert details.get("https://x/job/1") == {"title": "PM"} and details.get("https://x/job/2") is None
+    old = (datetime.now(timezone.utc) - timedelta(days=40)).isoformat(timespec="seconds")
+    with db.connect() as con:
+        con.execute("UPDATE job_details SET fetched_at=?", (old,))
+    db.prune(90, 30, 90)
+    assert details.get("https://x/job/1") is None
+
