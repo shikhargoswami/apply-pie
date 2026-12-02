@@ -69,6 +69,16 @@ behind a running search instead of being refused, and only the person who asked 
    - **Confirm**: the match came only from the company's name, which could belong to a different company. Pick the right board from the sample jobs shown and it's added.
    - **Not added**: you're told what was tried. Re-check with a better URL (the page that lists the jobs, or a single job link).
 
+### Announcing a new feature
+
+1. Add an entry to [config/announcements.yaml](config/announcements.yaml): what's new, how to use it, why it helps,
+   and the page the button opens (add `?ref=announcement` to see clicks under Acquisition on the admin page).
+2. Deploy it with the feature.
+3. On the admin page, under **Announcements**, click **Email me a preview**, check it, then **Send to N users**.
+
+Each user gets each announcement once (a second click or a restart never re-sends), only if "Email me when a new
+feature launches" is on in their Settings (on by default), and at the address their daily email goes to.
+
 ## Run it locally
 
 ```bash

@@ -77,6 +77,7 @@ DEFAULTS = {
     "message_template": DEFAULT_MESSAGE,
     "run_hour": 19,
     "daily_email": True,
+    "product_updates": True,  # new-feature emails (config/announcements.yaml)
     "include_abroad": True,  # jobs outside India from international companies, only when relocation is offered
     "onboarded": True,  # new accounts start False (store.create_user); older accounts count as onboarded
 }
