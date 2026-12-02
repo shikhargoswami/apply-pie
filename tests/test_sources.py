@@ -28,33 +28,6 @@ def _ctx(http, roles):
     return Ctx(roles=roles, title_ok=build_title_matcher(roles, []), http=http, max_age_days=30)
 
 
-def test_workday_gives_every_role_its_share_and_keeps_india_only():
-    # 40 Business Analyst postings abroad come first; the one India Software Engineer job must still be found.
-    def post(url, body):
-        if body["searchText"] == "Business Analyst":
-            posts = [{"title": "Business Analyst", "externalPath": f"/job/ba{i}", "postedOn": "Posted Today"}
-                     for i in range(body["offset"], body["offset"] + 20)]
-        else:
-            posts = [{"title": "Software Engineer", "externalPath": "/job/se1", "postedOn": "Posted 2 Days Ago"}]
-        return {"jobPostings": posts}
-
-    def get(url, params):
-        india = url.endswith("/job/se1")
-        return {"jobPostingInfo": {"title": "Software Engineer" if india else "Business Analyst",
-                                   "location": "Bengaluru, India" if india else "Austin, TX",
-                                   "country": {"descriptor": "India" if india else "United States of America"},
-                                   "jobDescription": "<p>3+ years</p>", "jobReqId": url[-4:]}}
-
-    http = FakeHttp(post, get)
-    cfg = {"name": "Acme", "ats": "workday", "host": "acme.wd1.myworkdayjobs.com", "tenant": "acme", "site": "Ext"}
-    jobs = workday(cfg, _ctx(http, ["Business Analyst", "Software Engineer"]))
-    assert [j.title for j in jobs] == ["Software Engineer"] and jobs[0].location == "Bengaluru, India"
-    ba_details = [c for c in http.calls if c[0] == "GET" and "/ba" in c[1]]
-    assert len(ba_details) == 30                                     # 60 // 2 roles, not all 60
-    ba_pages = [c for c in http.calls if c[0] == "POST" and c[2]["searchText"] == "Business Analyst"]
-    assert len(ba_pages) == 2                                        # stops paging once the share is used
-
-
 def test_smartrecruiters_asks_for_india_and_reads_details():
     def get(url, params):
         if url.endswith("/postings"):
@@ -118,15 +91,112 @@ def test_rate_limits_back_off_instead_of_opening_a_browser(monkeypatch):
         assert bool(opened) is expect_browser, status
 
 
-def test_workday_skips_details_for_jobs_clearly_abroad():
-    places = {"/job/a": "Austin, TX", "/job/b": "Bengaluru, India", "/job/c": "3 Locations", "/job/d": "Remote"}
+def test_all_workday_sites_share_one_pace():
+    from jobagent import http
+    client = http.Http()
+    client._throttle("https://nvidia.wd5.myworkdayjobs.com/wday/cxs/x/jobs")
+    client._throttle("https://adobe.wd3.myworkdayjobs.com/wday/cxs/y/jobs")
+    client._throttle("https://boards-api.greenhouse.io/v1/boards/z/jobs")
+    assert set(client._last_hit) == {"myworkdayjobs.com", "boards-api.greenhouse.io"}
 
+
+def test_rate_limited_companies_get_a_second_try(monkeypatch):
+    from jobagent import pipeline
+    from jobagent.models import SourceResult
+    tries = {}
+
+    def fake(c, ctx):
+        tries[c["name"]] = tries.get(c["name"], 0) + 1
+        limited = c["name"] == "Busy" and tries["Busy"] == 1
+        return SourceResult(c["name"], c["ats"], [], "Blocked: HTTP 429" if limited else "")
+
+    monkeypatch.setattr(pipeline, "fetch_company", fake)
+    monkeypatch.setattr(pipeline.time, "sleep", lambda s: None)
+    results = pipeline.fetch_all([{"name": "Busy", "ats": "workday"}, {"name": "Calm", "ats": "greenhouse"}], None)
+    assert tries == {"Busy": 2, "Calm": 1} and not any(r.error for r in results)
+
+
+def _workday_site(facets, india_jobs, other_jobs=()):
+    """A fake Workday site: unfiltered results carry the facets; filtered results are the India jobs, 20 a page."""
     def post(url, body):
-        return {"jobPostings": [{"title": "Data Analyst", "externalPath": p, "postedOn": "Posted Today",
-                                 "locationsText": loc} for p, loc in places.items()]}
+        if not body["appliedFacets"]:
+            return {"facets": facets, "jobPostings": [{"title": t, "externalPath": f"/job/x{i}", "postedOn": "Posted Today"}
+                                                      for i, t in enumerate(other_jobs)]}
+        page = india_jobs[body["offset"]:body["offset"] + 20]
+        return {"jobPostings": [{"title": t, "externalPath": f"/job/in{body['offset'] + i}", "postedOn": "Posted Today"}
+                                for i, t in enumerate(page)]}
 
-    http = FakeHttp(post, lambda url, params: {"jobPostingInfo": {"title": "Data Analyst", "location": "Pune, India"}})
-    cfg = {"name": "Acme", "ats": "workday", "host": "acme.wd1.myworkdayjobs.com", "tenant": "acme", "site": "Ext"}
-    workday(cfg, _ctx(http, ["Data Analyst"]))
-    opened = sorted(c[1].rsplit("/", 1)[1] for c in http.calls if c[0] == "GET")
-    assert opened == ["b", "c", "d"]                                     # Austin is never opened
+    def get(url, params):
+        return {"jobPostingInfo": {"title": "Data Analyst", "location": "Bengaluru, India",
+                                   "country": {"descriptor": "India"}, "jobReqId": url.rsplit("/", 1)[1]}}
+    return FakeHttp(post, get)
+
+
+WD = {"name": "Acme", "ats": "workday", "host": "acme.wd1.myworkdayjobs.com", "tenant": "acme", "site": "Ext"}
+
+
+def test_workday_reads_every_india_job_through_its_country_filter():
+    facets = [{"facetParameter": "Location_Country", "values": [{"descriptor": "United States", "id": "us"},
+                                                                {"descriptor": "India", "id": "in"}]},
+              {"facetParameter": "locations", "values": [{"descriptor": "Bengaluru, India", "id": "blr"}]}]
+    http = _workday_site(facets, ["Data Analyst"] * 45, other_jobs=["Data Analyst"] * 20)
+    jobs = workday(WD, _ctx(http, ["Data Analyst"]))
+    assert len(jobs) == 45                                               # no cap: all three pages read
+    applied = [c[2]["appliedFacets"] for c in http.calls if c[0] == "POST" and c[2]["appliedFacets"]]
+    assert applied and all(a == {"Location_Country": ["in"]} for a in applied)  # the country filter wins
+    assert not [c for c in http.calls if c[0] == "GET" and "/x" in c[1]]       # no detail pages for other countries
+
+
+def test_workday_uses_india_locations_when_there_is_no_country_filter():
+    facets = [{"facetParameter": "locations", "values": [
+        {"descriptor": "Austin, TX", "id": "aus"}, {"descriptor": "Bangalore, Karnataka", "id": "blr"},
+        {"descriptor": "Bhubaneswar, Odisha", "id": "bbsr"}, {"descriptor": "Jakarta, Indonesia", "id": "jkt"}]}]
+    http = _workday_site(facets, ["Data Analyst"] * 3)
+    assert len(workday(WD, _ctx(http, ["Data Analyst"]))) == 3
+    applied = [c[2]["appliedFacets"] for c in http.calls if c[0] == "POST" and c[2]["appliedFacets"]]
+    assert applied[0] == {"locations": ["blr", "bbsr"]}                  # Indian cities only, not Indonesia
+
+
+def test_workday_skips_a_role_with_no_india_location():
+    facets = [{"facetParameter": "Location_Country", "values": [{"descriptor": "Germany", "id": "de"}]}]
+    http = _workday_site(facets, [], other_jobs=["Data Analyst"] * 5)
+    assert workday(WD, _ctx(http, ["Data Analyst"])) == []
+    assert [c[0] for c in http.calls] == ["POST"]                        # one look, nothing else
+
+
+def test_still_rate_limited_companies_fall_back_to_the_browser(monkeypatch):
+    from types import SimpleNamespace
+    from jobagent import pipeline
+    from jobagent.models import SourceResult
+    ctx = SimpleNamespace(http=SimpleNamespace(browser_on_rate_limit=False))
+    seen = []
+
+    def fake(c, ctx_):
+        seen.append(ctx_.http.browser_on_rate_limit)
+        ok = ctx_.http.browser_on_rate_limit
+        return SourceResult(c["name"], c["ats"], [], "" if ok else "Blocked: HTTP 429")
+
+    monkeypatch.setattr(pipeline, "fetch_company", fake)
+    monkeypatch.setattr(pipeline.time, "sleep", lambda s: None)
+    results = pipeline.fetch_all([{"name": "Busy", "ats": "workday"}], ctx)
+    assert seen == [False, False, True] and not results[0].error         # paced retry, then the browser
+
+
+
+def test_oracle_reads_past_the_first_50_until_jobs_get_too_old():
+    from jobagent.sources import oracle
+    old = (datetime.now(timezone.utc) - timedelta(days=60)).isoformat()
+
+    def get(url, params):
+        if url.endswith("Details"):
+            return {"items": [{"ExternalDescriptionStr": "3 years"}]}
+        offset = int(params["finder"].split("offset=")[1].split(",")[0])
+        if offset >= 150:
+            raise AssertionError("kept paging after reaching old jobs")
+        rows = [{"Id": f"{offset + i}", "Title": "Business Analyst", "PrimaryLocationCountry": "IN",
+                 "PrimaryLocation": "Mumbai", "PostedDate": RECENT if offset + i < 120 else old} for i in range(50)]
+        return {"items": [{"requisitionList": rows}]}
+
+    jobs = oracle({"name": "Bank", "ats": "oracle", "host": "x.oraclecloud.com", "site_number": "CX"},
+                  _ctx(FakeHttp(get=get), ["Business Analyst"]))
+    assert len(jobs) == 120                                              # 3 pages read, stopped at old jobs

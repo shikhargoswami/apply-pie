@@ -50,6 +50,8 @@ def test_is_india():
     assert not is_india("London, UK")
     assert not is_india("Taguig, NCR, Philippines")                    # Manila's region is also "NCR"
     assert is_india("Delhi NCR") and is_india("Gurugram")
+    assert is_india("Bhubaneswar, Odisha") and is_india("Karnataka") and is_india("Navi Mumbai")
+    assert not is_india("Jakarta, Indonesia") and not is_india("Indiana, US")
 
 
 def test_priority_buckets():

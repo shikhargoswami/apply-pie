@@ -8,8 +8,9 @@ Anti-blocking strategy, in order:
    backoff + jitter, and honour Retry-After on 429/503.
 3. If a host answers 401/403 (a bot wall), replay the request from inside a real
    headless Chromium page on the careers site (see browser.fetch_via_browser).
-   A 429 ("too many requests") is never sent to the browser: it means slow down, and each
-   Chromium costs ~250 MB on the 1 GB server, which pushed the website itself into swap.
+   A 429 ("too many requests") means slow down: the search paces requests and retries the company
+   at the end; only a company still refused then uses the browser (each Chromium is ~250 MB on the
+   1 GB server, so never during the main pass).
 """
 from __future__ import annotations
 
@@ -32,6 +33,9 @@ USER_AGENTS = [
 BLOCKED_STATUSES = {401, 403, 429}
 RETRY_STATUSES = {429, 500, 502, 503, 504}
 MIN_INTERVAL_PER_HOST = 0.6  # seconds between requests to the same host
+# Platforms that rate-limit per client IP across all their customers' sites: requests to any of them share
+# one pace. Workday answered ~100 requests/min (each tenant paced separately) with 429s for 48 companies.
+SHARED_PACE = {"myworkdayjobs.com": 1.0}
 
 
 class Blocked(Exception):
@@ -43,6 +47,7 @@ class Http:
         self.retries = retries
         self.client = httpx.Client(timeout=timeout, follow_redirects=True)
         self._last_hit: dict[str, float] = {}
+        self.browser_on_rate_limit = False  # set only for the final retry of still-limited companies
         self._lock = threading.Lock()
 
     def _headers(self, extra: dict | None) -> dict:
@@ -57,9 +62,11 @@ class Http:
 
     def _throttle(self, url: str) -> None:
         host = urlparse(url).netloc
+        host = next((d for d in SHARED_PACE if host == d or host.endswith("." + d)), host)
+        interval = SHARED_PACE.get(host, MIN_INTERVAL_PER_HOST)
         while True:
             with self._lock:
-                wait = self._last_hit.get(host, 0) + MIN_INTERVAL_PER_HOST - time.monotonic()
+                wait = self._last_hit.get(host, 0) + interval - time.monotonic()
                 if wait <= 0:
                     self._last_hit[host] = time.monotonic()
                     return
@@ -89,7 +96,7 @@ class Http:
             time.sleep((2 ** attempt) + random.uniform(0, 1))
 
         rate_limited = getattr(getattr(last_exc, "response", None), "status_code", None) == 429
-        if browser_origin and not rate_limited:
+        if browser_origin and (not rate_limited or self.browser_on_rate_limit):
             from . import browser
 
             log.info("Falling back to headless browser for %s", url)

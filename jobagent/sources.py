@@ -145,26 +145,52 @@ def smartrecruiters(c: dict, ctx: Ctx) -> list[Job]:
 
 # ------------------------------------------------------------------ Workday
 
-def _clearly_abroad(locations: str) -> bool:
-    """A Workday listing's location names a place outside India ("Austin, TX"), as opposed to India,
-    several places ("3 Locations") or "Remote", which only the detail page can settle."""
-    text = locations.strip().lower()
-    return bool(text) and not is_india(text) and "location" not in text and "remote" not in text
+def _india_facets(facets: list) -> dict:
+    """Workday's own India filter for these results: a country filter's "India" value, else every location in
+    India (the filter with the most of them). {} means the results include no India location at all."""
+    country, places = {}, {}
+
+    def walk(items, param=None):
+        for f in items or []:
+            p = f.get("facetParameter") or param
+            for v in f.get("values") or []:
+                name = (v.get("descriptor") or "").strip()
+                if p and v.get("id"):
+                    if name.lower() == "india":
+                        country.setdefault(p, [v["id"]])
+                    elif is_india(name):
+                        places.setdefault(p, []).append(v["id"])
+                if v.get("values"):
+                    walk([v], p)
+
+    walk(facets)
+    if country:
+        return dict([next(iter(country.items()))])
+    return dict([max(places.items(), key=lambda kv: len(kv[1]))]) if places else {}
 
 
 def workday(c: dict, ctx: Ctx) -> list[Job]:
+    """For India searches, Workday itself filters to India (country or India locations), so every India job
+    for a role is read, with no caps and no detail pages for jobs elsewhere."""
     host, tenant, site = c["host"], c["tenant"], c["site"]
     api = f"https://{host}/wday/cxs/{tenant}/{site}"
     origin = c.get("origin") or f"https://{host}/{site}"
-    # Detail pages are the slow part. Each role gets its own share, so an early role (roles are
-    # sorted) can't use them all up and leave later roles with nothing.
-    per_role = max(10, c.get("max_details", 60) // max(1, len(ctx.roles)))
     seen, jobs = set(), []
     for role in ctx.roles:
-        details = 0
-        for offset in range(0, c.get("max_results", 200), 20):
-            page = ctx.http.post_json(f"{api}/jobs", {"appliedFacets": {}, "limit": 20, "offset": offset,
-                                                      "searchText": role}, browser_origin=origin)
+        body = {"appliedFacets": {}, "limit": 20, "offset": 0, "searchText": role}
+        page = ctx.http.post_json(f"{api}/jobs", body, browser_origin=origin)
+        if ctx.india_filter and page.get("facets"):
+            india = _india_facets(page["facets"])
+            if not india:
+                continue  # no India location among this role's results
+            body["appliedFacets"] = india
+            page = ctx.http.post_json(f"{api}/jobs", body, browser_origin=origin)
+            last = 5000  # India-only results: read them all
+        else:
+            # shortcut: without Workday filters (verification, abroad searches) stop at 200 results per role;
+            # raise it if an international Workday company is added.
+            last = c.get("max_results", 200)
+        while True:
             postings = page.get("jobPostings") or []
             for p in postings:
                 path = p.get("externalPath")
@@ -172,12 +198,7 @@ def workday(c: dict, ctx: Ctx) -> list[Job]:
                     continue
                 if ctx.too_old(parse_relative_posted(p.get("postedOn", ""))):
                     continue
-                if ctx.india_filter and _clearly_abroad(p.get("locationsText", "")):
-                    continue  # most postings at global companies; skipping them avoids Workday's rate limits
-                if details >= per_role:
-                    break
                 seen.add(path)
-                details += 1
                 info = ctx.http.get_json(f"{api}{path}", browser_origin=origin).get("jobPostingInfo", {})
                 countries = [(info.get("country") or {}).get("descriptor", ""),
                              ((info.get("jobRequisitionLocation") or {}).get("country") or {}).get("descriptor", "")]
@@ -191,8 +212,10 @@ def workday(c: dict, ctx: Ctx) -> list[Job]:
                                 info.get("jobReqId") or path))
                 if ctx.full(jobs):
                     return jobs
-            if len(postings) < 20 or details >= per_role:  # no more pages, or this role's share is used
+            body["offset"] += 20
+            if len(postings) < 20 or body["offset"] >= last:
                 break
+            page = ctx.http.post_json(f"{api}/jobs", body, browser_origin=origin)
     return jobs
 
 
@@ -203,13 +226,14 @@ def oracle(c: dict, ctx: Ctx) -> list[Job]:
     api = f"https://{host}/hcmRestApi/resources/latest"
     seen, jobs = set(), []
     for role in ctx.roles:
-        finder = (f"findReqs;siteNumber={site},limit=50,offset=0,sortBy=POSTING_DATES_DESC"
-                  + (f",keyword=\"{role}\"" if role else "")
-                  + (f",locationId={c['location_id']}" if c.get("location_id") and ctx.india_filter else ""))
-        data = ctx.http.get_json(f"{api}/recruitingCEJobRequisitions",
-                                 params={"onlyData": "true", "expand": "requisitionList", "finder": finder})
-        for item in data.get("items", []):
-            for r in item.get("requisitionList", []):
+        for offset in range(0, 5000, 50):  # every page, newest first, until the jobs get too old
+            finder = (f"findReqs;siteNumber={site},limit=50,offset={offset},sortBy=POSTING_DATES_DESC"
+                      + (f",keyword=\"{role}\"" if role else "")
+                      + (f",locationId={c['location_id']}" if c.get("location_id") and ctx.india_filter else ""))
+            data = ctx.http.get_json(f"{api}/recruitingCEJobRequisitions",
+                                     params={"onlyData": "true", "expand": "requisitionList", "finder": finder})
+            page = [r for item in data.get("items", []) for r in item.get("requisitionList", [])]
+            for r in page:
                 if r["Id"] in seen or not ctx.title_ok(r["Title"]):
                     continue
                 seen.add(r["Id"])
@@ -230,6 +254,8 @@ def oracle(c: dict, ctx: Ctx) -> list[Job]:
                                 desc, "oracle", r["Id"]))
                 if ctx.full(jobs):
                     return jobs
+            if len(page) < 50 or ctx.too_old(parse_date(page[-1].get("PostedDate"))):
+                break
     return jobs
 
 
