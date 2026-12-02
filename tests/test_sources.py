@@ -130,3 +130,28 @@ def test_workday_skips_details_for_jobs_clearly_abroad():
     workday(cfg, _ctx(http, ["Data Analyst"]))
     opened = sorted(c[1].rsplit("/", 1)[1] for c in http.calls if c[0] == "GET")
     assert opened == ["b", "c", "d"]                                     # Austin is never opened
+
+
+def test_all_workday_sites_share_one_pace():
+    from jobagent import http
+    client = http.Http()
+    client._throttle("https://nvidia.wd5.myworkdayjobs.com/wday/cxs/x/jobs")
+    client._throttle("https://adobe.wd3.myworkdayjobs.com/wday/cxs/y/jobs")
+    client._throttle("https://boards-api.greenhouse.io/v1/boards/z/jobs")
+    assert set(client._last_hit) == {"myworkdayjobs.com", "boards-api.greenhouse.io"}
+
+
+def test_rate_limited_companies_get_a_second_try(monkeypatch):
+    from jobagent import pipeline
+    from jobagent.models import SourceResult
+    tries = {}
+
+    def fake(c, ctx):
+        tries[c["name"]] = tries.get(c["name"], 0) + 1
+        limited = c["name"] == "Busy" and tries["Busy"] == 1
+        return SourceResult(c["name"], c["ats"], [], "Blocked: HTTP 429" if limited else "")
+
+    monkeypatch.setattr(pipeline, "fetch_company", fake)
+    monkeypatch.setattr(pipeline.time, "sleep", lambda s: None)
+    results = pipeline.fetch_all([{"name": "Busy", "ats": "workday"}, {"name": "Calm", "ats": "greenhouse"}], None)
+    assert tries == {"Busy": 2, "Calm": 1} and not any(r.error for r in results)

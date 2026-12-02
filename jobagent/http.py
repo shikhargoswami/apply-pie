@@ -32,6 +32,9 @@ USER_AGENTS = [
 BLOCKED_STATUSES = {401, 403, 429}
 RETRY_STATUSES = {429, 500, 502, 503, 504}
 MIN_INTERVAL_PER_HOST = 0.6  # seconds between requests to the same host
+# Platforms that rate-limit per client IP across all their customers' sites: requests to any of them share
+# one pace. Workday answered ~100 requests/min (each tenant paced separately) with 429s for 48 companies.
+SHARED_PACE = {"myworkdayjobs.com": 1.0}
 
 
 class Blocked(Exception):
@@ -57,9 +60,11 @@ class Http:
 
     def _throttle(self, url: str) -> None:
         host = urlparse(url).netloc
+        host = next((d for d in SHARED_PACE if host == d or host.endswith("." + d)), host)
+        interval = SHARED_PACE.get(host, MIN_INTERVAL_PER_HOST)
         while True:
             with self._lock:
-                wait = self._last_hit.get(host, 0) + MIN_INTERVAL_PER_HOST - time.monotonic()
+                wait = self._last_hit.get(host, 0) + interval - time.monotonic()
                 if wait <= 0:
                     self._last_hit[host] = time.monotonic()
                     return
