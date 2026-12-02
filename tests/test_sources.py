@@ -181,3 +181,22 @@ def test_still_rate_limited_companies_fall_back_to_the_browser(monkeypatch):
     results = pipeline.fetch_all([{"name": "Busy", "ats": "workday"}], ctx)
     assert seen == [False, False, True] and not results[0].error         # paced retry, then the browser
 
+
+
+def test_oracle_reads_past_the_first_50_until_jobs_get_too_old():
+    from jobagent.sources import oracle
+    old = (datetime.now(timezone.utc) - timedelta(days=60)).isoformat()
+
+    def get(url, params):
+        if url.endswith("Details"):
+            return {"items": [{"ExternalDescriptionStr": "3 years"}]}
+        offset = int(params["finder"].split("offset=")[1].split(",")[0])
+        if offset >= 150:
+            raise AssertionError("kept paging after reaching old jobs")
+        rows = [{"Id": f"{offset + i}", "Title": "Business Analyst", "PrimaryLocationCountry": "IN",
+                 "PrimaryLocation": "Mumbai", "PostedDate": RECENT if offset + i < 120 else old} for i in range(50)]
+        return {"items": [{"requisitionList": rows}]}
+
+    jobs = oracle({"name": "Bank", "ats": "oracle", "host": "x.oraclecloud.com", "site_number": "CX"},
+                  _ctx(FakeHttp(get=get), ["Business Analyst"]))
+    assert len(jobs) == 120                                              # 3 pages read, stopped at old jobs
