@@ -133,6 +133,55 @@
     syncChips();
   }));
   if (rolesInput) rolesInput.addEventListener("input", syncChips);
+  // Calls to action are pop-ups. Server-side ones (web.ask) arrive rendered with "open"; make them modal.
+  document.querySelectorAll("dialog[data-auto-open]").forEach((d) => { d.close(); d.showModal(); });
+  // A form with data-dialog="id" asks in that pop-up first; "[data-dialog-confirm]" there submits it.
+  // [data-fill="company"] spots in the pop-up show the form's company. Without JS the form just submits.
+  document.querySelectorAll("form[data-dialog]").forEach((f) => f.addEventListener("submit", (e) => {
+    if (f.dataset.confirmed) return;
+    const d = document.getElementById(f.dataset.dialog);
+    if (!d || !d.showModal) return;
+    e.preventDefault();
+    const company = f.elements.company ? f.elements.company.value : "";
+    d.querySelectorAll('[data-fill="company"]').forEach((el) => { el.textContent = company; });
+    d.querySelector("[data-dialog-confirm]").onclick = () => { f.dataset.confirmed = "1"; d.close(); f.requestSubmit(); };
+    d.showModal();
+  }));
+  // Clicking the dark area outside a pop-up closes it.
+  document.querySelectorAll("dialog.modal").forEach((d) => d.addEventListener("click", (e) => {
+    const r = d.getBoundingClientRect();
+    const outside = e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    if (e.target === d && outside) d.close();
+  }));
+
+  // What's new: one announcement at a time. Swipe or scroll natively; arrows and dots jump; it advances every
+  // 8 seconds unless the reader is hovering, focused inside, or asked for reduced motion.
+  document.querySelectorAll("[data-news]").forEach((box) => {
+    const track = box.querySelector("[data-news-track]");
+    const slides = track.children;
+    const dots = box.querySelectorAll("[data-news-dot]");
+    if (slides.length < 2) return;
+    const current = () => Math.round(track.scrollLeft / track.clientWidth);
+    const go = (i) => track.scrollTo({ left: ((i + slides.length) % slides.length) * track.clientWidth });
+    box.querySelector("[data-news-prev]").addEventListener("click", () => go(current() - 1));
+    box.querySelector("[data-news-next]").addEventListener("click", () => go(current() + 1));
+    dots.forEach((d) => d.addEventListener("click", () => go(+d.dataset.newsDot)));
+    track.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowRight") { e.preventDefault(); go(current() + 1); }
+      if (e.key === "ArrowLeft") { e.preventDefault(); go(current() - 1); }
+    });
+    track.addEventListener("scroll", () => {
+      const i = current();
+      dots.forEach((d, n) => d.setAttribute("aria-selected", n === i));
+    }, { passive: true });
+    let paused = false;
+    ["mouseenter", "focusin", "touchstart"].forEach((ev) => box.addEventListener(ev, () => { paused = true; }, { passive: true }));
+    ["mouseleave", "focusout"].forEach((ev) => box.addEventListener(ev, () => { paused = false; }));
+    if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setInterval(() => { if (!paused && !document.hidden) go(current() + 1); }, 8000);
+    }
+  });
+
   // Role picker (Settings): the comma-separated roles box becomes chips plus an autocomplete box. The original
   // input stays in the form, hidden, and still carries "A, B, C", so the server side is unchanged.
   document.querySelectorAll("input[data-role-picker]").forEach((field) => {

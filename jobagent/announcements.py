@@ -23,7 +23,7 @@ def load() -> list[dict]:
     return yaml.safe_load(FILE.read_text())["announcements"] if FILE.exists() else []
 
 
-def whats_new(path: str, days: int = 30, limit: int = 2) -> list[dict]:
+def whats_new(path: str, days: int = 30, limit: int = 5) -> list[dict]:
     """The newest announcements whose button opens this page, launched in the last `days` days (for the
     "What's new" card on top of that tab)."""
     since = date.today() - timedelta(days=days)
