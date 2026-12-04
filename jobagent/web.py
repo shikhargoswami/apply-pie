@@ -376,7 +376,9 @@ def signup(request: Request, name: str = Form(""), email: str = Form(...), passw
     email = email.strip().lower()
     if not signup_open(store.user_count()):
         return back("/login")
-    error = (None if EMAIL_RE.match(email) else "Enter a valid email.") \
+    name = " ".join(name.split())[:80]
+    error = (None if name else "Enter your name.") \
+        or (None if EMAIL_RE.match(email) else "Enter a valid email.") \
         or (None if len(password) >= 8 else "Use at least 8 characters for your password.") \
         or (None if not confirm or password == confirm else "Passwords don't match.") \
         or ("There's already an account with this email. Log in instead?" if store.get_user_by_email(email) else None) \
@@ -384,7 +386,7 @@ def signup(request: Request, name: str = Form(""), email: str = Form(...), passw
     if error:
         flash(request, error, "error")
         return back("/signup" + (f"?role={quote(role)}" if role else ""))
-    uid = store.create_user(email, hash_password(password), name.strip())
+    uid = store.create_user(email, hash_password(password), name)
     updates = {"terms_accepted_at": store.now_iso()}
     if role:
         updates["roles"] = _clean_roles(role)

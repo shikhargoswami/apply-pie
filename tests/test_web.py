@@ -40,6 +40,7 @@ def test_signup_validation(client, db):
     client.post("/logout")
     client.post("/signup", data={"email": "a@example.com", "password": "secret123", "confirm": "secret123", "agree": "true"})
     client.post("/signup", data={"email": "b@example.com", "password": "secret123", "confirm": "secret123"})  # no consent
+    client.post("/signup", data={"email": "d@example.com", "password": "secret123", "agree": "true", "name": "  "})  # no name
     client.post("/signup", data={"email": "c@example.com", "password": "short", "confirm": "short"})
     assert db.user_count() == 1
 

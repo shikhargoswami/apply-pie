@@ -182,7 +182,7 @@ Also: search-engine and social-preview tags (`og:image` is `static/og.png`), `ro
 ### 6.2 Sign-up and onboarding
 ```mermaid
 flowchart LR
-    L["Landing: types 'Data Scientist'"] -->|/signup?role=Data Scientist| S["Sign-up<br/>email + password (+ optional name)<br/>'Let's find you Data Scientist jobs'"]
+    L["Landing: types 'Data Scientist'"] -->|/signup?role=Data Scientist| S["Sign-up<br/>name + email + password<br/>'Let's find you Data Scientist jobs'"]
     S --> W1["Step 2 of 3: roles + experience<br/>quick-pick roles, ± stepper"]
     W1 --> W2["Step 3 of 3: email time, abroad switch,<br/>optional referral profile"]
     W2 --> J["Jobs: 'Your first batch is baking'<br/>+ getting-started checklist"]
@@ -803,7 +803,7 @@ Both sites run in **private mode** (`PRIVATE_MODE=1`, set per site in `deploy/st
 
 | Principle | How it's applied |
 |---|---|
-| **Collect the minimum** | Email, optional name, job preferences. No phone, no CV, no location tracking |
+| **Collect the minimum** | Email, name, job preferences. No phone, no CV, no location tracking |
 | **No tracking cookies** | One sign-in cookie. Visitors are counted with a daily-rotating hash, so **visit statistics never store IP addresses**; bots excluded. The temporary web server log (7 days, see §9.6) does keep IPs, and the privacy page says so |
 | **Purpose limitation** | Data is used only to find and send jobs and to improve the product; never sold or shared |
 | **Retention limits** | Emailed reports deleted on send, previews after 7 days; history 90 days; analytics 30 days (timings) to 1 year |
