@@ -296,9 +296,12 @@ def deliver_scheduled(now: datetime | None = None) -> None:
     """Runs on the hour: email every user due now, using the search prefetched for this hour."""
     now = (now or datetime.now(IST)).astimezone(IST)
     slot = _slot(now)
-    for stale in [k for k in {*_prefetched, *_prefetch_ready} if k < slot]:  # e.g. a missed delivery
-        _prefetched.pop(stale, None)
-        _prefetch_ready.pop(stale, None)
+    # Drop leftovers of earlier hours (e.g. a missed delivery), but never one whose search is still running:
+    # that hour's delivery may be waiting for it right now.
+    for stale in [k for k in {*_prefetched, *_prefetch_ready} if k < slot]:
+        if stale not in _prefetch_ready or _prefetch_ready[stale].is_set():
+            _prefetched.pop(stale, None)
+            _prefetch_ready.pop(stale, None)
     due = _due(now.hour)
     pending = _prefetch_ready.get(slot)
     if pending and not pending.is_set():

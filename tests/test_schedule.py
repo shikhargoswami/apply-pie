@@ -140,3 +140,36 @@ def test_scheduled_search_shows_as_running_for_its_users(calls, db, monkeypatch)
                         or real(companies, ctx))
     pipeline.prefetch_next_hour(AT_1815)
     assert during == [True] and not pipeline.is_running_for(uid)
+
+
+def test_scheduler_lets_later_hours_queue_behind_a_slow_one(db, monkeypatch):
+    """With the default of one copy per job, a delivery still waiting at the next hour made the scheduler skip
+    that hour entirely (users got no email on 2–3 Dec 2026)."""
+    from fastapi.testclient import TestClient
+    from jobagent import web
+    monkeypatch.setenv("RUN_SCHEDULER", "1")
+    with TestClient(web.app):
+        jobs = {j.id: j for j in web.scheduler.get_jobs()}
+        assert jobs["prefetch"].max_instances >= 3 and jobs["hourly"].max_instances >= 3
+
+
+def test_overlapping_hours_still_email_everyone(calls, db, monkeypatch):
+    """17:00's search runs past 18:00: the 17:00 delivery waits for it, the 18:00 one queues behind it,
+    and both groups get their email from the one search."""
+    import threading
+    u17, u18 = _user(db, "a@example.com", 17), _user(db, "b@example.com", 18)
+    slow, real = threading.Event(), pipeline.fetch_all
+    monkeypatch.setattr(pipeline, "fetch_all", lambda companies, ctx: slow.wait(5) and real(companies, ctx))
+    at_1615 = AT_1815.replace(hour=16)
+    t_pre = threading.Thread(target=pipeline.prefetch_next_hour, args=(at_1615,))
+    t_pre.start()
+    while "2026-12-01 17" not in pipeline._prefetch_ready:
+        pass
+    t17 = threading.Thread(target=pipeline.deliver_scheduled, args=(AT_1900.replace(hour=17),))
+    t18 = threading.Thread(target=pipeline.deliver_scheduled, args=(AT_1900.replace(hour=18),))
+    t17.start()
+    t18.start()
+    slow.set()
+    for t in (t_pre, t17, t18):
+        t.join(10)
+    assert sorted(uid for uid, _ in calls["deliver"]) == [u17, u18] and len(calls["fetch"]) == 1
