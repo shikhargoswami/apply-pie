@@ -173,3 +173,34 @@ def test_overlapping_hours_still_email_everyone(calls, db, monkeypatch):
     for t in (t_pre, t17, t18):
         t.join(10)
     assert sorted(uid for uid, _ in calls["deliver"]) == [u17, u18] and len(calls["fetch"]) == 1
+
+
+def _quick_search(companies, roles, max_age):  # module level, so the spawned child can import it
+    return [SourceResult("Acme", "greenhouse", [])]
+
+
+def _stuck_search(companies, roles, max_age):
+    import time
+    time.sleep(120)
+
+
+def test_search_child_returns_results_and_is_killed_when_stuck(monkeypatch):
+    """The search runs in a child process; a stuck one is killed at the time limit instead of blocking
+    every later email until a restart."""
+    import multiprocessing
+    import time
+    monkeypatch.setattr(pipeline, "SEARCH_IN_CHILD", True)
+    monkeypatch.setattr(pipeline, "_fetch_here", _quick_search)
+    assert [r.company for r in pipeline._fetch([], ["PM"], 30)] == ["Acme"]
+    monkeypatch.setattr(pipeline, "_fetch_here", _stuck_search)
+    monkeypatch.setattr(pipeline, "SEARCH_TIMEOUT", 3)
+    started = time.monotonic()
+    with pytest.raises(multiprocessing.TimeoutError):
+        pipeline._fetch([], ["PM"], 30)
+    assert time.monotonic() - started < 30
+
+
+def test_unconfirmed_accounts_are_not_searched_for(calls, db):
+    confirmed, unconfirmed = _user(db, "a@example.com", 19), _user(db, "b@example.com", 19)
+    db.save_user_settings(unconfirmed, {"email_verified": False})
+    assert pipeline._due(19) == [confirmed]

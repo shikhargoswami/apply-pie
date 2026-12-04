@@ -303,7 +303,8 @@ flowchart LR
 **On time, usually.** A search of every company usually takes 15–45 minutes, so it starts **45 minutes before**
 the hour and the emails go out **on the hour**. Since every matching Workday job is read (2 Dec), a day when Workday
 rate-limits the server can stretch a search to 1–2.5 hours: the email then waits up to an hour for it, then searches
-again, and goes out late but complete (2–3 Dec: 1–4 hours late). A **cut-off** that sends on time with whatever has
+again, and goes out late but complete (2–3 Dec: 1–4 hours late). Later hours queue behind a slow search rather than
+being skipped, and a search stuck past **3 hours** is stopped so the next hours still run. A **cut-off** that sends on time with whatever has
 been found is the top item on the [roadmap](monetization-and-growth.md#10-roadmap-now--next--later). If the server restarted in between, or a user changed their roles
 or hour after the early search, those users are searched for again at the hour (their email is then a little late,
 never skipped). A search that finished **less than 2 hours ago** and covers the users' roles is reused instead of
@@ -926,7 +927,7 @@ Product backlog beyond that roadmap:
 | 4 Dec 2026 | What's new everywhere + admin search status | What's new cards on Jobs, Settings and Companies (30 days per announcement); 3 new announcements ready to send; admin Users table shows email time and search status; scheduled searches show as running |
 | 4 Dec 2026 | Calls to action as pop-ups | Anything asking the user to act (confirm email, send a new link, join a waitlist) is a pop-up with the action button; plain feedback stays a toast |
 | 4 Dec 2026 | Fewer partial searches | Thoughtworks read from its new Ashby board; Cursor paused (no open roles); browser-only sites run alongside the rest of the search |
-| 4 Dec 2026 | No skipped emails, no frozen searches | Later email hours now queue behind a slow search instead of being skipped (users 2–4 had missed 2–3 Dec emails); the browser rescue frees its Chromium slot before a one-off fallback, and a failed Chromium start gives the slot back, so a search can't freeze every later email |
+| 4 Dec 2026 | No skipped emails, no frozen searches | Later email hours now queue behind a slow search instead of being skipped (users 2–4 had missed 2–3 Dec emails); the browser rescue frees its Chromium slot before a one-off fallback, and a failed Chromium start gives the slot back; a search stuck past 3 hours is killed so later hours still run; accounts with an unconfirmed email no longer widen the search |
 
 ---
 
