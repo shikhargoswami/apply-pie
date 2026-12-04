@@ -99,3 +99,18 @@ def test_waitlists(client, db):
     assert summary["pro"] == 1 and summary["companies"] == [{"name": "Stripe", "value": 1}]
     db.delete_user(uid)
     assert db.waitlist_summary()["pro"] == 0
+
+
+def test_search_now_and_email_waits_for_a_confirmed_email(client, db, outbox, monkeypatch):
+    started = []
+    from types import SimpleNamespace
+    fake_thread = lambda target, kwargs, daemon: SimpleNamespace(start=lambda: started.append(kwargs["send_email"]))
+    monkeypatch.setattr(web, "threading", SimpleNamespace(Thread=fake_thread))  # only web.py's reference
+    signup(client, email="new@example.com")
+    page = client.post("/run", data={"email": "true"}).text
+    assert not started and "Confirm your email first" in page
+    client.post("/run", data={"email": "false"})                  # Preview still works
+    assert started == [False]
+    client.get(_verify_link(outbox))
+    client.post("/run", data={"email": "true"})
+    assert started[-1] is True

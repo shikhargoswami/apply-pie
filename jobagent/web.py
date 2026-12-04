@@ -592,7 +592,11 @@ def waitlist_join(request: Request, feature: str = Form(...), company: str = For
 
 @app.post("/run")
 def run_now(request: Request, email: bool = Form(True), user=Depends(current_user)):
-    if is_running_for(user["id"]):
+    if email and not store.user_settings(user)["email_verified"]:
+        # The email couldn't be sent anyway; Preview still works for looking at jobs without email.
+        flash(request, f"Confirm your email first: open the link we sent to {user['email']}, or send a new one "
+                       "with the button above. Then search again.", "error")
+    elif is_running_for(user["id"]):
         flash(request, "Your search is already running. This page updates automatically.", "error")
     else:
         # wait=True: if someone else's search is running, this one queues behind it (and usually reuses it).
