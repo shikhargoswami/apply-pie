@@ -60,6 +60,14 @@ DEFAULT_MESSAGE = (
 PREFETCH_MINUTES = 45
 
 # Shown as quick picks in onboarding and on the landing page; any role can be typed.
+def _role_suggestions() -> list[str]:
+    path = ROOT / "config" / "roles.txt"
+    lines = [line.strip() for line in path.read_text().splitlines()] if path.exists() else []
+    return list(dict.fromkeys(line for line in lines if line and not line.startswith("#")))
+
+
+ROLE_SUGGESTIONS = _role_suggestions()  # the Settings "Job roles" autocomplete (config/roles.txt)
+
 POPULAR_ROLES = ["Software Engineer", "Product Manager", "Data Analyst", "Data Scientist", "Business Analyst",
                  "Product Designer", "DevOps Engineer", "Marketing Manager", "Program Manager", "Sales"]
 

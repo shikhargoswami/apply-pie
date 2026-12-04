@@ -25,8 +25,8 @@ from . import analytics, announcements, emails, fmt, housekeeping, store
 from .auth import (gate_limiter, hash_password, login_limiter, password_stamp, read_reset_token, read_verify_token,
                    reset_limiter, reset_token, session_secret, signup_open, verify_limiter, verify_password,
                    verify_token)
-from .config import (APP_ENV, APP_NAME, APP_VERSION, POPULAR_ROLES, PREFETCH_MINUTES, REPORTS_DIR, SITE_URL, access_codes,
-                     private_mode)
+from .config import (APP_ENV, APP_NAME, APP_VERSION, POPULAR_ROLES, PREFETCH_MINUTES, REPORTS_DIR, ROLE_SUGGESTIONS,
+                     SITE_URL, access_codes, private_mode)
 from .detect import careers_url, count_matching, describe, verify_company
 from .housekeeping import REPORT_DAYS
 from .mailer import send_report, mail_configured
@@ -780,7 +780,7 @@ def companies_delete(cid: int, request: Request, user=Depends(current_user)):
 
 @app.get("/settings")
 def settings_page(request: Request, user=Depends(current_user)):
-    return render(request, "settings.html", user, runs=store.recent_runs(user["id"]))
+    return render(request, "settings.html", user, runs=store.recent_runs(user["id"]), role_options=ROLE_SUGGESTIONS)
 
 
 @app.post("/settings")

@@ -232,7 +232,7 @@ sentence and one button.
 | **Jobs** | Stats (to apply, fresh, applied, last search); search and filter by freshness or "Abroad"; **copy the referral message**, open the job, mark applied; run a search now or a preview |
 | **Applied** | Counts by status, filters, edit date, status and notes per application, add applications found elsewhere. Statuses: Applied, Referral requested, Interviewing, Offer, Rejected, Withdrawn. |
 | **Companies** | All companies with health dots and an International badge; search and filters; a button to **open each company's careers page**; **add a company** (optionally "based abroad"), verified before going live; pause, resume or remove |
-| **Settings** | Roles (any, up to 8), years of experience, tolerance, max job age, unknown-experience and abroad switches; daily email on/off, time and recipient; new-feature emails on/off; referral profile and template with live preview; search history |
+| **Settings** | Roles (any, up to 8) picked as chips from an autocomplete of ~360 common job titles (`config/roles.txt`), or typed freely; years of experience, tolerance, max job age, unknown-experience and abroad switches; daily email on/off, time and recipient; new-feature emails on/off; referral profile and template with live preview; search history |
 | **Account** | Name, login email (changing it needs the current password), password, "Send test email" |
 | **Admin** (admins) | The analytics dashboard (§6.5) |
 
@@ -915,6 +915,7 @@ Both sites run in **private mode** (`PRIVATE_MODE=1`, set per site in `deploy/st
 | 2 Dec 2026 | Fast website during searches | Search moved to its own low-priority process; rate limits no longer open Chromium; Workday detail requests cut 69%; one Chromium at a time; server keeps the website in RAM; containers reap exited Chromium processes (271 zombies found) |
 | 2 Dec 2026 | No job left behind | Workday reads every India job through its own filters (no caps, verified against a full crawl); saved detail pages; shared Workday pace; rate-limited companies retried, then rescued through one reused browser page; Oracle reads every page; India check knows states and more cities |
 | 4 Dec 2026 | Launch readiness + waitlists | Terms of Service, 18+ consent at sign-up, grievance contact, email confirmation before daily emails; "Get Pro" and "Request referral" waitlists with an admin card |
+| 4 Dec 2026 | Easier role picking | Name required at sign-up; onboarding role chips toggle off; Settings roles box is an autocomplete with chips |
 
 ---
 

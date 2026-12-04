@@ -6,8 +6,10 @@
   <section class="card">
     <div class="card-head"><div><h2>What you're looking for</h2><p class="muted">Jobs must match a role and fall within your experience range.</p></div></div>
     <div class="grid">
-      <div class="span-2"><label for="roles">Job roles</label><input id="roles" name="roles" value="{{ s.roles|join(', ') }}" required>
-        <div class="hint">Comma separated, e.g. Software Engineer, Data Analyst. Titles containing these words match.</div></div>
+      <div class="span-2"><label for="roles">Job roles</label><input id="roles" name="roles" value="{{ s.roles|join(', ') }}" required
+          data-role-picker="role-options" data-max="8">
+        <datalist id="role-options">{% for r in role_options %}<option value="{{ r }}"></option>{% endfor %}</datalist>
+        <div class="hint">Start typing and pick from the list, or type any role and press Enter. Up to 8. Titles containing a role match, so "Software Engineer" also finds "Senior Software Engineer II".</div></div>
       <div><label for="years">Your years of experience</label><input id="years" name="years_experience" type="number" step="0.5" min="0" max="40" value="{{ "%g"|format(s.years_experience|float) }}" required></div>
       <div><label for="tol">Experience tolerance (months)</label><input id="tol" name="tolerance_months" type="number" min="0" max="24" value="{{ s.tolerance_months }}">
         <div class="hint">±{{ s.tolerance_months }} months around your experience</div></div>
