@@ -1,8 +1,26 @@
-{# Newest feature announcements about this tab (config/announcements.yaml), for 30 days after launch. #}
-{% for a in news %}
-<section class="card" aria-label="What's new">
-  <div class="card-head"><div><span class="chip ok"><svg class="i"><use href="#i-sparkles"/></svg>What's new</span>
-    <h2 style="margin-top:8px">{{ a.title }}</h2><p class="muted">{{ a.what }}</p></div></div>
-  {% if a.how %}<ol style="margin:0; padding-left:20px; line-height:1.7">{% for step in a.how %}<li>{{ step }}</li>{% endfor %}</ol>{% endif %}
+{# Newest feature announcements about this tab (config/announcements.yaml), for 30 days after launch.
+   Several slide horizontally (swipe, arrows, dots, auto-advance); one is a plain card. #}
+{% if news %}
+<section class="card news" aria-roledescription="carousel" aria-label="What's new" data-news>
+  <div class="news-head">
+    <span class="chip ok"><svg class="i"><use href="#i-sparkles"/></svg>What's new{% if news|length > 1 %} &middot; {{ news|length }}{% endif %}</span>
+    {% if news|length > 1 %}
+    <div class="news-nav">
+      <button type="button" class="icon-btn" data-news-prev aria-label="Previous announcement">‹</button>
+      <button type="button" class="icon-btn" data-news-next aria-label="Next announcement">›</button>
+    </div>{% endif %}
+  </div>
+  <div class="news-track" data-news-track tabindex="0">
+    {% for a in news %}
+    <article class="news-slide" aria-roledescription="slide" aria-label="{{ loop.index }} of {{ news|length }}">
+      <h2>{{ a.title }}</h2><p class="muted">{{ a.what }}</p>
+      {% if a.how %}<ol>{% for step in a.how %}<li>{{ step }}</li>{% endfor %}</ol>{% endif %}
+    </article>
+    {% endfor %}
+  </div>
+  {% if news|length > 1 %}
+  <div class="news-dots" role="tablist" aria-label="Choose an announcement">
+    {% for a in news %}<button type="button" role="tab" data-news-dot="{{ loop.index0 }}" aria-label="Announcement {{ loop.index }}" aria-selected="{{ 'true' if loop.first else 'false' }}"></button>{% endfor %}
+  </div>{% endif %}
 </section>
-{% endfor %}
+{% endif %}

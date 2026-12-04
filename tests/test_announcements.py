@@ -105,3 +105,15 @@ def test_every_announcement_in_the_file_has_a_launch_date():
     from datetime import date
     for a in announcements.load():
         assert isinstance(a.get("date"), date) or date.fromisoformat(str(a["date"])), a["id"]
+
+
+def test_several_announcements_slide_and_one_stays_a_plain_card(client, monkeypatch):
+    items = [{**A, "id": f"n{i}", "title": f"News {i}", "cta_path": "/jobs"} for i in range(3)]
+    monkeypatch.setattr(announcements, "load", lambda: items)
+    signup(client)
+    page = client.get("/jobs").text
+    assert page.count('class="news-slide"') == 3 and "data-news-next" in page and page.count("data-news-dot=") == 3
+    assert page.index("News 2") < page.index("News 0")                       # newest first
+    monkeypatch.setattr(announcements, "load", lambda: items[:1])
+    page = client.get("/jobs").text
+    assert page.count('class="news-slide"') == 1 and "data-news-next" not in page

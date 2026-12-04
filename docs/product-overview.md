@@ -375,8 +375,10 @@ or a restart never re-sends, and anyone whose email failed is tried again on the
 "Email me when a new feature launches" on (Settings, on by default) get it, at the address their daily email goes to.
 Every announcement email has a link to turn these off.
 
-Each announcement also appears as a **What's new** card at the top of the tab its button opens (Jobs, Settings or
-Companies), for everyone, for 30 days after its launch date, so the feature is explained where it's used.
+Each announcement also appears in the **What's new** card at the top of the tab its button opens (Jobs, Settings or
+Companies), for everyone, for 30 days after its launch date, so the feature is explained where it's used. With several,
+the card is a sliding window (newest first, up to 5): swipe, arrows, dots or ←/→ keys, and it moves on every 8 seconds
+unless the reader is hovering, focused on it, or has reduced motion turned on.
 
 ---
 

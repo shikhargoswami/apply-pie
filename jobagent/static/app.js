@@ -133,6 +133,34 @@
     syncChips();
   }));
   if (rolesInput) rolesInput.addEventListener("input", syncChips);
+  // What's new: one announcement at a time. Swipe or scroll natively; arrows and dots jump; it advances every
+  // 8 seconds unless the reader is hovering, focused inside, or asked for reduced motion.
+  document.querySelectorAll("[data-news]").forEach((box) => {
+    const track = box.querySelector("[data-news-track]");
+    const slides = track.children;
+    const dots = box.querySelectorAll("[data-news-dot]");
+    if (slides.length < 2) return;
+    const current = () => Math.round(track.scrollLeft / track.clientWidth);
+    const go = (i) => track.scrollTo({ left: ((i + slides.length) % slides.length) * track.clientWidth });
+    box.querySelector("[data-news-prev]").addEventListener("click", () => go(current() - 1));
+    box.querySelector("[data-news-next]").addEventListener("click", () => go(current() + 1));
+    dots.forEach((d) => d.addEventListener("click", () => go(+d.dataset.newsDot)));
+    track.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowRight") { e.preventDefault(); go(current() + 1); }
+      if (e.key === "ArrowLeft") { e.preventDefault(); go(current() - 1); }
+    });
+    track.addEventListener("scroll", () => {
+      const i = current();
+      dots.forEach((d, n) => d.setAttribute("aria-selected", n === i));
+    }, { passive: true });
+    let paused = false;
+    ["mouseenter", "focusin", "touchstart"].forEach((ev) => box.addEventListener(ev, () => { paused = true; }, { passive: true }));
+    ["mouseleave", "focusout"].forEach((ev) => box.addEventListener(ev, () => { paused = false; }));
+    if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setInterval(() => { if (!paused && !document.hidden) go(current() + 1); }, 8000);
+    }
+  });
+
   // Role picker (Settings): the comma-separated roles box becomes chips plus an autocomplete box. The original
   // input stays in the form, hidden, and still carries "A, B, C", so the server side is unchanged.
   document.querySelectorAll("input[data-role-picker]").forEach((field) => {
