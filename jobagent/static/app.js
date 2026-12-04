@@ -112,12 +112,27 @@
 
   // Onboarding: quick-pick roles and the experience stepper.
   const rolesInput = document.getElementById("roles");
-  document.querySelectorAll("[data-add-role]").forEach((b) => b.addEventListener("click", () => {
-    const have = rolesInput.value.split(",").map((r) => r.trim()).filter(Boolean);
-    if (!have.some((r) => r.toLowerCase() === b.dataset.addRole.toLowerCase())) have.push(b.dataset.addRole);
-    rolesInput.value = have.join(", ");
-    b.classList.add("on");
+  // Each popular role is a toggle: tap to add it, tap again to remove it. Chips follow what's typed too.
+  const roleChips = document.querySelectorAll("[data-add-role]");
+  const typedRoles = () => rolesInput.value.split(",").map((r) => r.trim()).filter(Boolean);
+  const syncChips = () => {
+    const have = typedRoles().map((r) => r.toLowerCase());
+    roleChips.forEach((b) => {
+      const on = have.includes(b.dataset.addRole.toLowerCase());
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-pressed", on);
+      b.title = on ? "Tap to remove" : "Tap to add";
+      b.textContent = (on ? "✓ " : "+ ") + b.dataset.addRole;
+    });
+  };
+  roleChips.forEach((b) => b.addEventListener("click", () => {
+    const role = b.dataset.addRole.toLowerCase();
+    const have = typedRoles();
+    const kept = have.filter((r) => r.toLowerCase() !== role);
+    rolesInput.value = (kept.length < have.length ? kept : [...have, b.dataset.addRole]).join(", ");
+    syncChips();
   }));
+  if (rolesInput) rolesInput.addEventListener("input", syncChips);
   document.querySelectorAll("[data-step]").forEach((b) => b.addEventListener("click", () => {
     const input = b.parentElement.querySelector("input");
     input.value = Math.max(0, Math.min(40, (parseFloat(input.value) || 0) + parseFloat(b.dataset.step)));

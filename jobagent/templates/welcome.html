@@ -10,10 +10,10 @@
     <form method="post" action="/welcome" class="stack">
       <div><label for="roles">Job roles</label>
         <input id="roles" name="roles" value="{{ s.roles|join(', ') }}" placeholder="e.g. Software Engineer, Data Analyst" required autofocus>
-        <div class="hint">Separate roles with commas. We match titles containing them, so "Software Engineer" also finds "Senior Software Engineer II".</div>
+        <div class="hint">Separate roles with commas, or tap a role below to add it (tap again to remove it). We match titles containing them, so "Software Engineer" also finds "Senior Software Engineer II".</div>
         <div class="chips-row" aria-label="Popular roles">
           {% set chosen = s.roles|map("lower")|list %}
-          {% for r in popular %}<button type="button" class="chip-btn {{ 'on' if r|lower in chosen }}" data-add-role="{{ r }}">+ {{ r }}</button>{% endfor %}
+          {% for r in popular %}{% set on = r|lower in chosen %}<button type="button" class="chip-btn {{ 'on' if on }}" data-add-role="{{ r }}" aria-pressed="{{ 'true' if on else 'false' }}" title="{{ 'Tap to remove' if on else 'Tap to add' }}">{{ "✓" if on else "+" }} {{ r }}</button>{% endfor %}
         </div></div>
       <div><label for="years">Years of experience</label>
         <div class="stepper"><button type="button" data-step="-0.5" aria-label="Less">−</button>
