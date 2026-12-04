@@ -8,6 +8,9 @@
 💰 **Revenue, growth and fundraising plan** (what users will pay for, referral marketplace, employer side, phases,
 and the **Now / Next / Later roadmap**): [docs/monetization-and-growth.md](docs/monetization-and-growth.md#10-roadmap-now--next--later)
 
+🚀 **Fundraising** (where early money comes from in India, step by step, and the pre-seed pitch deck):
+[docs/fundraising-guide.md](docs/fundraising-guide.md) · [docs/pitch-deck.md](docs/pitch-deck.md)
+
 🎤 **Interview preparation** (pitch, stories, experiments, PM/analyst questions with structured answers):
 [docs/interview-prep.md](docs/interview-prep.md)
 
