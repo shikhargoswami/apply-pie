@@ -110,6 +110,9 @@ Two or three months is enough to get most of these. Then your deck's traction sl
 - **Dilution:** expect to give **10–20%** for a pre-seed round. Decide your lower limit before any meeting.
 
 ### Step 2 (weeks 1–12): Get the evidence (§4)
+Going public on LinkedIn first? Follow [launch-playbook.md](launch-playbook.md): trademark, email limits, per-channel
+access codes and cohort retention before the post.
+
 This is most of the work, and the deck gets stronger every week you do it. Keep a simple weekly sheet: sign-ups,
 active users, week-4 retention, waitlist sign-ups, passes sold.
 
