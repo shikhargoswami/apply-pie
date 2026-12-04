@@ -194,6 +194,13 @@ flowchart LR
 - **The first search starts the moment onboarding finishes**, so the first value arrives in minutes, not at 7 PM.
 - A **getting-started checklist** on Jobs (choose roles → first batch → copy a referral → mark applied) stays
   until every step is done.
+- **Consent:** sign-up needs a ticked "I'm 18 or older and agree to the Terms and Privacy Policy"; the time is
+  stored (`terms_accepted_at`). Terms live at `/terms`; both legal pages name a grievance contact
+  (set `GRIEVANCE_EMAIL`; until then the pages say "reply to any email").
+- **Email confirmation:** new accounts get a "Confirm your email" link (signed, 7 days, tied to the address).
+  Until they click it, the Jobs page shows a banner with "Send a new link", and **daily emails are held back, not
+  lost**: the jobs stay unseen, and confirming sends the first shortlist straight away. Changing the login email
+  asks for confirmation again. Accounts from before 4 Dec 2026 count as confirmed.
 
 ### 6.3 Emails
 All emails share one design (`jobagent/templates/email/`) that matches the website: warm neutral background,
@@ -254,6 +261,16 @@ Placeholders: `{referrer} {role} {company} {link} {job_id} {years} {name} {curre
 The default template also uses `{as_title}` and `{summary}`, which fill in only when the user gave a title or a
 one-line summary, so the message reads naturally either way:
 *"…I have 3 years of experience as a Software Engineer at Infosys, where I built payment APIs used by 2M people."*
+
+### 6.6a Waitlists: "Get Pro" and "Request referral"
+Neither feature exists yet. These buttons measure who would use them before we build them (see
+[monetization-and-growth.md](monetization-and-growth.md) §9):
+- A **Pro card** on Jobs ("coming soon", planned ₹299 for 30 days) with **Get Pro**.
+- A **Request referral** button on every job, which records the company.
+- Each tap adds a row to the `waitlist` table (once per person, feature and company) and a `waitlist_pro` /
+  `waitlist_referral` event. Nobody is charged or promised anything; the flash message says we'll email them at launch.
+- The admin page shows **"Would people pay? Waitlists"**: people on the Pro list (and % of accounts), people wanting
+  referral reviews, and the companies most requested, which is where to start the manual referral pilot.
 
 ### 6.7 Accounts and sharing
 - Anyone can sign up. The **first account is the admin**.
@@ -897,6 +914,7 @@ Both sites run in **private mode** (`PRIVATE_MODE=1`, set per site in `deploy/st
 | 2 Dec 2026 | Feature announcements | New-feature emails written in `config/announcements.yaml`, previewed and sent from the admin page, once per user, with an opt-out in Settings |
 | 2 Dec 2026 | Fast website during searches | Search moved to its own low-priority process; rate limits no longer open Chromium; Workday detail requests cut 69%; one Chromium at a time; server keeps the website in RAM; containers reap exited Chromium processes (271 zombies found) |
 | 2 Dec 2026 | No job left behind | Workday reads every India job through its own filters (no caps, verified against a full crawl); saved detail pages; shared Workday pace; rate-limited companies retried, then rescued through one reused browser page; Oracle reads every page; India check knows states and more cities |
+| 4 Dec 2026 | Launch readiness + waitlists | Terms of Service, 18+ consent at sign-up, grievance contact, email confirmation before daily emails; "Get Pro" and "Request referral" waitlists with an admin card |
 
 ---
 

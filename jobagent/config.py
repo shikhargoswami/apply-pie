@@ -80,6 +80,8 @@ DEFAULTS = {
     "product_updates": True,  # new-feature emails (config/announcements.yaml)
     "include_abroad": True,  # jobs outside India from international companies, only when relocation is offered
     "onboarded": True,  # new accounts start False (store.create_user); older accounts count as onboarded
+    "email_verified": True,  # new accounts start False until they click the link (web.signup); older ones count as verified
+    "terms_accepted_at": "",  # when they ticked "18+ and I agree to the Terms and Privacy Policy" at sign-up
 }
 
 

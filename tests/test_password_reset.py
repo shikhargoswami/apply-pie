@@ -13,7 +13,8 @@ BROWSER = {"user-agent": "Mozilla/5.0 (Macintosh) Chrome/130 Safari/537.36"}
 def outbox(monkeypatch):
     sent = []
     monkeypatch.setattr(web, "mail_configured", lambda: True)
-    monkeypatch.setattr(web, "send_report", lambda to, subject, body, path, text="": sent.append((to, subject, body, text)))
+    monkeypatch.setattr(web, "send_report", lambda to, subject, body, path, text="": sent.append((to, subject, body, text))
+                        if not subject.startswith("Confirm your email") else None)  # the sign-up email isn't under test here
     auth.reset_limiter._hits.clear()
     auth.login_limiter._hits.clear()
     return sent

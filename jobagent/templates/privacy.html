@@ -3,12 +3,14 @@
 {% block content %}
 <article class="card prose">
   <h1>Privacy, in plain words</h1>
-  <p class="muted">Last updated 25 November 2026.</p>
+  <p class="muted">Last updated 4 December 2026. See also our <a href="/terms">Terms of Service</a>.</p>
 
   <h2>What we collect, and why</h2>
   <ul>
     <li><b>Your account:</b> email, an optional name, and a password stored only as a salted hash (PBKDF2-SHA256), never as text.</li>
     <li><b>Your job search:</b> the roles, experience, delivery time and referral-message profile you give us, used only to find and send your jobs.</li>
+    <li><b>Consent and confirmations:</b> when you agreed to the Terms and confirmed you're 18 or older, and whether you've confirmed your email address.</li>
+    <li><b>Waitlists:</b> if you tap "Get Pro" or "Request a referral", we note it (and the company), only to tell you when that feature launches.</li>
     <li><b>Your activity in {{ app_name }}:</b> jobs we sent you, ones you marked applied, your notes, and actions like copying a referral message. These power your lists and the product's own statistics.</li>
     <li><b>Website visits:</b> counted <b>without tracking cookies</b>. A visitor is a scrambled code made from the network address, browser and a secret, and it changes every day. Our visit statistics never store IP addresses.</li>
     <li><b>Security log:</b> to spot abuse, our web server may keep a log of requests (network address, browser, page requested and when). It is deleted automatically after 7 days and is used only to protect the site.</li>
@@ -39,7 +41,9 @@
     pages are protected against framing and cross-site requests, and only our own code runs in your browser. Data is stored on
     a server in Mumbai, India, with compressed backups.</p>
 
-  <h2>Questions</h2>
-  <p>Reply to any {{ app_name }} email and we'll get back to you.</p>
+  <h2 id="grievance">Questions and grievances</h2>
+  <p>Reply to any {{ app_name }} email and we'll get back to you. For a complaint about your data, write to our grievance officer
+    {% if grievance %}at <a href="mailto:{{ grievance }}">{{ grievance }}</a>{% else %}by replying to any {{ app_name }} email{% endif %}.
+    We acknowledge complaints within 24 hours and aim to resolve them within 15 days.</p>
 </article>
 {% endblock %}

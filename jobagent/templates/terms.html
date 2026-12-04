@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}Terms · {{ app_name }}{% endblock %}
+{% block content %}
+<article class="card prose">
+  <h1>Terms of Service, in plain words</h1>
+  <p class="muted">Last updated 4 December 2026. By creating an account you agree to these terms and to our <a href="/privacy">Privacy Policy</a>.</p>
+
+  <h2>What {{ app_name }} is</h2>
+  <p>{{ app_name }} finds job openings on companies' own careers pages and sends you the ones that match the roles you choose.
+    It is an <b>information service</b>. We are not a recruiter or a placement agency, we don't apply for jobs on your behalf,
+    and we never charge you for getting a job.</p>
+  <ul>
+    <li>Job listings belong to the companies that post them. They can change or close at any time, and we can't promise they are complete or accurate.</li>
+    <li>We can't promise interviews, replies or offers. Whether to apply, and what you send, is your decision.</li>
+    <li>Referral messages are drafts. You send them yourself, so follow LinkedIn's rules and each company's referral policy.</li>
+  </ul>
+
+  <h2>Who can use it</h2>
+  <ul>
+    <li>You must be <b>18 or older</b>.</li>
+    <li>One account per person. Use your own email address and keep your password private; you're responsible for what happens in your account.</li>
+  </ul>
+
+  <h2>Fair use</h2>
+  <p>Please don't misuse {{ app_name }}: no copying our data in bulk or reading it with automated tools, no attempts to break, overload or get around the
+    security of the site, no pretending to be someone else, and nothing unlawful. We may suspend accounts that do this.</p>
+
+  <h2>Your information</h2>
+  <p>Your notes, application tracker and settings are yours. You allow us to store and use them only to run {{ app_name }} for you, as the
+    <a href="/privacy">Privacy Policy</a> explains. You can download or delete everything from <a href="/account">Account</a> at any time.</p>
+
+  <h2>Emails</h2>
+  <p>We email you your shortlist at the time you choose, after you confirm your email address, plus account emails (like password resets) and,
+    if you leave it on, an occasional email when a new feature launches. You can turn the daily and feature emails off in <a href="/settings">Settings</a>.</p>
+
+  <h2>Price</h2>
+  <p>{{ app_name }} is free during the beta. We may add paid features later. If we do, we'll show the price clearly before you pay, and we'll
+    never charge you without your clear consent. Joining a waitlist ("Get Pro", "Request a referral") costs nothing and commits you to nothing.</p>
+
+  <h2>The service can change</h2>
+  <p>{{ app_name }} is in beta. Features may change, pause or stop, and searches sometimes miss a site or arrive late. The service is
+    provided "as is". As far as the law allows, we aren't liable for indirect losses, such as a missed opportunity, arising from using it.</p>
+
+  <h2>Ending your account</h2>
+  <p>You can delete your account at any time from <a href="/account">Account</a>; everything tied to it is erased. We may close accounts that break these terms.</p>
+
+  <h2>Changes to these terms</h2>
+  <p>If we change these terms in a way that matters, we'll tell you by email or on the site before the change applies.</p>
+
+  <h2>Law</h2>
+  <p>These terms are governed by the laws of India.</p>
+
+  <h2 id="grievance">Grievance officer</h2>
+  <p>For complaints about the service, your data, or content you think shouldn't be here, write to our grievance officer
+    {% if grievance %}at <a href="mailto:{{ grievance }}">{{ grievance }}</a>{% else %}by replying to any {{ app_name }} email{% endif %}.
+    We acknowledge complaints within 24 hours and aim to resolve them within 15 days.</p>
+</article>
+{% endblock %}

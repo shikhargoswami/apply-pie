@@ -15,6 +15,12 @@
   </div>
 </div>
 
+{% if not s.email_verified %}
+<section class="banner error"><svg class="i"><use href="#i-mail"/></svg>
+  <div style="flex:1"><b>Confirm your email to get your shortlist.</b> We sent a link to {{ user.email }}. Your jobs show up here either way; emails start once you confirm.</div>
+  <form method="post" action="/verify/resend"><button class="btn secondary sm">Send a new link</button></form></section>
+{% endif %}
+
 {% if welcome or (running and not jobs and not applied_count) %}
 <section class="banner baking"><span class="bake-ic">🥧</span>
   <div><b>Your first batch is baking.</b> We're checking every company's careers page for {{ s.roles|join(", ") }} roles now.
@@ -38,6 +44,17 @@
     <div class="s">{% if last %}<span class="chip {{ last.status }}" style="font-size:11px">{{ last.status }}</span>
       {% if last.new_jobs is not none %} {{ last.new_jobs }} new{% endif %}
       {% if last.report %} · <a href="/reports/{{ last.report }}">Excel</a>{% elif last.message and last.message.startswith("Emailed") %} · emailed{% endif %}{% else %}Run one now →{% endif %}</div></div>
+</section>
+
+<section class="card pro-card">
+  <div style="flex:1; min-width:240px">
+    <div class="row" style="gap:8px"><svg class="i"><use href="#i-sparkles"/></svg><b>{{ app_name }} Pro</b><span class="chip">coming soon</span></div>
+    <p class="muted" style="margin:6px 0 0">Matching jobs on WhatsApp within an hour of posting, resume points and a referral note tailored to each job,
+      abroad filters by country and visa, and a weekly progress report. Planned price ₹299 for 30 days.</p>
+  </div>
+  {% if on_pro_list %}<span class="chip"><svg class="i"><use href="#i-check"/></svg>You're on the waitlist</span>
+  {% else %}<form method="post" action="/waitlist"><input type="hidden" name="feature" value="pro">
+    <button class="btn pill">Get Pro</button></form>{% endif %}
 </section>
 
 <section data-filter-scope class="stack">
@@ -77,6 +94,9 @@
       </div>
       <div class="item-actions">
         <button type="button" class="btn secondary sm" data-copy="{{ j.referral }}" data-track="copy_referral" data-meta="{{ j.company }}" title="Copy the LinkedIn referral message"><svg class="i"><use href="#i-copy"/></svg><span>Referral msg</span></button>
+        {% if j.company in referral_asked %}<button type="button" class="btn secondary sm" disabled title="You're on the referral waitlist for {{ j.company }}"><svg class="i"><use href="#i-check"/></svg>Referral requested</button>
+        {% else %}<form method="post" action="/waitlist"><input type="hidden" name="feature" value="referral"><input type="hidden" name="company" value="{{ j.company }}">
+          <button class="btn secondary sm" title="Coming soon: a verified employee at {{ j.company }} reviews your profile and may refer you. Tap to join the waitlist."><svg class="i"><use href="#i-users"/></svg>Request referral</button></form>{% endif %}
         <a class="btn secondary sm" href="{{ j.url }}" target="_blank" rel="noopener" data-track="open_job" data-meta="{{ j.company }}"><svg class="i"><use href="#i-external"/></svg>Open</a>
         <form method="post" action="/jobs/{{ j.id }}/applied"><input type="hidden" name="applied" value="true">
           <button class="btn sm"><svg class="i"><use href="#i-check"/></svg>Applied</button></form>

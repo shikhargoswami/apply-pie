@@ -38,7 +38,8 @@ def test_signup_can_be_closed(client, monkeypatch):
 def test_signup_validation(client, db):
     signup(client)
     client.post("/logout")
-    client.post("/signup", data={"email": "a@example.com", "password": "secret123", "confirm": "secret123"})
+    client.post("/signup", data={"email": "a@example.com", "password": "secret123", "confirm": "secret123", "agree": "true"})
+    client.post("/signup", data={"email": "b@example.com", "password": "secret123", "confirm": "secret123"})  # no consent
     client.post("/signup", data={"email": "c@example.com", "password": "short", "confirm": "short"})
     assert db.user_count() == 1
 
