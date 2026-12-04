@@ -15,6 +15,8 @@
   </div>
 </div>
 
+{% include "_whats_new.html" %}
+
 {% if not s.email_verified %}
 <section class="banner error"><svg class="i"><use href="#i-mail"/></svg>
   <div style="flex:1"><b>Confirm your email to get your shortlist.</b> We sent a link to {{ user.email }}. Your jobs show up here either way; emails start once you confirm.</div>

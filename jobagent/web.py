@@ -213,6 +213,7 @@ def render(request: Request, name: str, user: dict | None, **ctx):
     if user:
         base["notifications"] = store.unread_notifications(user["id"])
         base["s"] = store.user_settings(user)
+        base["news"] = announcements.whats_new("/" + base["tab"])
     return templates.TemplateResponse(request, name, {**base, **ctx})
 
 
@@ -698,10 +699,8 @@ def _matching_note(n: int | None, region: str | None) -> str:
 def companies_page(request: Request, user=Depends(current_user)):
     companies = store.list_companies()
     checking = any(c["status"] == "checking" for c in companies)
-    # The newest feature announcements about this tab, shown on top of it (config/announcements.yaml).
-    news = [a for a in reversed(announcements.load()) if (a.get("cta_path") or "").startswith("/companies")][:2]
     return render(request, "companies.html", user, companies=companies, checking=checking, describe=describe,
-                  careers_url=careers_url, news=news)
+                  careers_url=careers_url)
 
 
 @app.post("/companies/add")
@@ -927,6 +926,8 @@ def admin_user(request: Request) -> dict:
 def admin_page(request: Request, days: int = 30, user=Depends(admin_user)):
     days = days if days in (7, 30, 90) else 30
     m = analytics.metrics(days)
+    for u in m["users"]:
+        u["searching"] = is_running_for(u["id"])
     news = []
     for a in announcements.load():
         todo, done = announcements.audience(a["id"])

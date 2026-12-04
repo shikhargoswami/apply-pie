@@ -159,3 +159,17 @@ def test_old_request_logs_are_pruned_first(db):
         con.execute("INSERT INTO events (ts, kind, path) VALUES (?, 'gate_view', '/gate')", (old,))
     assert housekeeping.cleanup()["events_deleted"] == 3
     assert [e["kind"] for e in _events(db)] == ["view"]
+
+
+def test_users_table_shows_email_time_and_search_status(client, db, monkeypatch):
+    from jobagent import pipeline
+    signup(client)
+    uid = db.get_user_by_email("a@example.com")["id"]
+    db.save_user_settings(uid, {"run_hour": 8})
+    page = client.get("/admin", headers=BROWSER).text
+    assert "Email time" in page and "08:00 IST" in page and ">Never<" in page
+    run_id = db.start_run(uid)
+    db.finish_run(run_id, "ok", 4, None, [], "Emailed to a@example.com")
+    assert "4 new" in client.get("/admin", headers=BROWSER).text
+    monkeypatch.setattr(pipeline, "_running_for", {uid})
+    assert "Searching now" in client.get("/admin", headers=BROWSER).text

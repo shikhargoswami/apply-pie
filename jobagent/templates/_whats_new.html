@@ -1,0 +1,8 @@
+{# Newest feature announcements about this tab (config/announcements.yaml), for 30 days after launch. #}
+{% for a in news %}
+<section class="card" aria-label="What's new">
+  <div class="card-head"><div><span class="chip ok"><svg class="i"><use href="#i-sparkles"/></svg>What's new</span>
+    <h2 style="margin-top:8px">{{ a.title }}</h2><p class="muted">{{ a.what }}</p></div></div>
+  {% if a.how %}<ol style="margin:0; padding-left:20px; line-height:1.7">{% for step in a.how %}<li>{{ step }}</li>{% endfor %}</ol>{% endif %}
+</section>
+{% endfor %}

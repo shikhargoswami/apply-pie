@@ -85,27 +85,30 @@ RATE_LIMIT_PAUSE = 120  # seconds
 def fetch_all(companies: list[dict], ctx: Ctx) -> list[SourceResult]:
     api = [c for c in companies if c["ats"] != "browser"]
     browser = [c for c in companies if c["ats"] == "browser"]
-    with ThreadPoolExecutor(max_workers=8) as pool:
-        results = list(pool.map(lambda c: fetch_company(c, ctx), api))
-    # Companies whose site said "too many requests" get one more try at the end, after a pause, instead of
-    # dropping out of today's search.
-    limited = [i for i, r in enumerate(results) if "429" in (r.error or "")]
-    if limited:
-        log.info("retrying %d rate-limited companies after %ds", len(limited), RATE_LIMIT_PAUSE)
-        time.sleep(RATE_LIMIT_PAUSE)
-        for i in limited:
-            results[i] = fetch_company(api[i], ctx)
-        still = [i for i in limited if "429" in (results[i].error or "")]
-        if still:  # last resort, so no company drops out of the day: the browser, one company at a time
-            log.info("%d companies still rate-limited; retrying through the browser", len(still))
-            ctx.http.browser_on_rate_limit = True
-            try:
-                for i in still:
-                    results[i] = fetch_company(api[i], ctx)
-            finally:
-                ctx.http.close_browser()
-    with ThreadPoolExecutor(max_workers=1) as pool:  # one Chromium at a time (browser._slots)
-        results += list(pool.map(lambda c: fetch_company(c, ctx), browser))
+    # Browser-only sites start at once, beside the API companies, instead of after them: the search ends
+    # ~8 minutes sooner. Still one Chromium at a time (browser._slots), so the rescue below waits its turn.
+    with ThreadPoolExecutor(max_workers=1) as browser_pool:
+        browser_results = browser_pool.submit(lambda: [fetch_company(c, ctx) for c in browser])
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            results = list(pool.map(lambda c: fetch_company(c, ctx), api))
+        # Companies whose site said "too many requests" get one more try at the end, after a pause, instead of
+        # dropping out of today's search.
+        limited = [i for i, r in enumerate(results) if "429" in (r.error or "")]
+        if limited:
+            log.info("retrying %d rate-limited companies after %ds", len(limited), RATE_LIMIT_PAUSE)
+            time.sleep(RATE_LIMIT_PAUSE)
+            for i in limited:
+                results[i] = fetch_company(api[i], ctx)
+            still = [i for i in limited if "429" in (results[i].error or "")]
+            if still:  # last resort, so no company drops out of the day: the browser, one company at a time
+                log.info("%d companies still rate-limited; retrying through the browser", len(still))
+                ctx.http.browser_on_rate_limit = True
+                try:
+                    for i in still:
+                        results[i] = fetch_company(api[i], ctx)
+                finally:
+                    ctx.http.close_browser()
+        results += browser_results.result()
     return results
 
 
@@ -280,10 +283,12 @@ def prefetch_next_hour(now: datetime | None = None) -> None:
     try:
         with _run_lock:  # waits for a manual run that is still going
             log.info("prefetching %s IST for users %s", slot, due)
+            _running_for.update(due)  # their Jobs page and the admin page show "searching"
             _prefetched[slot] = _search_or_reuse(_runnable(due))
     except Exception:
         log.exception("prefetch for %s failed; delivery will search again", slot)
     finally:
+        _running_for.difference_update(due)
         ready.set()
 
 

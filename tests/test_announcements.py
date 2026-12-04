@@ -86,3 +86,22 @@ def test_admin_page_shows_announcements_first(client, monkeypatch):
     signup(client)
     page = client.get("/admin").text
     assert page.index('id="announcements"') < page.index("What to watch") < page.index('id="users"')
+
+
+def test_each_tab_shows_its_own_news_for_30_days(client, monkeypatch):
+    from datetime import date, timedelta
+    today = date.today()
+    items = [{**A, "id": "jobs-new", "title": "Jobs news", "cta_path": "/jobs?ref=announcement", "date": str(today)},
+             {**A, "id": "settings-new", "title": "Settings news", "cta_path": "/settings#roles", "date": today},
+             {**A, "id": "jobs-old", "title": "Old jobs news", "cta_path": "/jobs", "date": str(today - timedelta(days=31))}]
+    monkeypatch.setattr(announcements, "load", lambda: items)
+    signup(client)
+    jobs, settings = client.get("/jobs").text, client.get("/settings").text
+    assert "Jobs news" in jobs and "Settings news" not in jobs and "Old jobs news" not in jobs
+    assert "Settings news" in settings and "Jobs news" not in settings
+
+
+def test_every_announcement_in_the_file_has_a_launch_date():
+    from datetime import date
+    for a in announcements.load():
+        assert isinstance(a.get("date"), date) or date.fromisoformat(str(a["date"])), a["id"]

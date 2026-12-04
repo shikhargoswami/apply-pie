@@ -292,3 +292,21 @@ def test_browser_session_waits_and_retries_when_rate_limited():
     s.page = Page()
     assert s.fetch("GET", "https://x.wd1.myworkdayjobs.com/wday/cxs/x/y/job/1") == {"ok": True}
     assert Page.waited == [20000, 40000]
+
+
+def test_browser_sites_run_alongside_api_companies(monkeypatch):
+    import threading
+    from jobagent import pipeline
+    from jobagent.models import SourceResult
+    browser_started = threading.Event()
+
+    def fake(c, ctx):
+        if c["ats"] == "browser":
+            browser_started.set()
+        else:  # an API company that only finishes once a browser site has started: proves they overlap
+            assert browser_started.wait(5), "browser sites waited for the API companies"
+        return SourceResult(c["name"], c["ats"], [], "")
+
+    monkeypatch.setattr(pipeline, "fetch_company", fake)
+    companies = [{"name": "Api", "ats": "greenhouse"}, {"name": "Site", "ats": "browser"}, {"name": "Api2", "ats": "lever"}]
+    assert [r.company for r in pipeline.fetch_all(companies, None)] == ["Api", "Api2", "Site"]

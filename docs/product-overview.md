@@ -252,7 +252,7 @@ previous period.
 | **Acquisition** | Traffic sources (referrers and `?ref=` / `?utm_source=`), top pages, devices |
 | **Value delivered** | Emails, jobs delivered, applications, apply rate; delivered vs applied per day; freshness and abroad share; application pipeline; feature use; top companies; roles searched; experience levels |
 | **Scale & health** | Time to search every company vs its 45-minute head start, response times per page, errors, memory, disk, database, search outcomes, failing sources |
-| **Users** | Every account: joined, last seen, roles, jobs delivered and applied; make or remove admins |
+| **Users** | Every account: joined, last seen, roles, **email time** (or Off), **search status** (searching now, or the latest search's result, age, new jobs and whether it was emailed), jobs delivered and applied; make or remove admins |
 
 The first account is the admin; more can be added from the Users table or with `python -m jobagent admin <email>`.
 
@@ -364,8 +364,9 @@ takes priority (Cursor, Thoughtworks).
 
 When something users will notice ships, an admin tells existing users by email:
 
-1. Write it in `config/announcements.yaml`: subject, what's new, numbered steps to use it, why it helps, and the page
-   the button opens (with `?ref=announcement`, so clicks show under Acquisition).
+1. Write it in `config/announcements.yaml`: launch date, subject, what's new, numbered steps to use it, why it helps,
+   and the page the button opens (with `?ref=announcement`, so clicks show under Acquisition). **Every
+   customer-facing feature gets an entry in the same change**, so the website card and the email are ready.
 2. Deploy it with the feature.
 3. On the admin page, **Email me a preview**, then **Send to N users**.
 
@@ -374,8 +375,8 @@ or a restart never re-sends, and anyone whose email failed is tried again on the
 "Email me when a new feature launches" on (Settings, on by default) get it, at the address their daily email goes to.
 Every announcement email has a link to turn these off.
 
-The newest announcements about the Companies tab (button pointing to `/companies`) also appear as a **What's new**
-card at the top of that tab, for everyone, so the feature is explained where it's used.
+Each announcement also appears as a **What's new** card at the top of the tab its button opens (Jobs, Settings or
+Companies), for everyone, for 30 days after its launch date, so the feature is explained where it's used.
 
 ---
 
@@ -916,6 +917,7 @@ Both sites run in **private mode** (`PRIVATE_MODE=1`, set per site in `deploy/st
 | 2 Dec 2026 | No job left behind | Workday reads every India job through its own filters (no caps, verified against a full crawl); saved detail pages; shared Workday pace; rate-limited companies retried, then rescued through one reused browser page; Oracle reads every page; India check knows states and more cities |
 | 4 Dec 2026 | Launch readiness + waitlists | Terms of Service, 18+ consent at sign-up, grievance contact, email confirmation before daily emails; "Get Pro" and "Request referral" waitlists with an admin card |
 | 4 Dec 2026 | Easier role picking | Name required at sign-up; onboarding role chips toggle off; Settings roles box is an autocomplete with chips |
+| 4 Dec 2026 | What's new everywhere + admin search status | What's new cards on Jobs, Settings and Companies (30 days per announcement); 3 new announcements ready to send; admin Users table shows email time and search status; scheduled searches show as running |
 
 ---
 

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import logging
 import threading
+from datetime import date, timedelta
 
 import yaml
 
@@ -20,6 +21,19 @@ _sending = threading.Lock()  # one send at a time, so a double click can't email
 
 def load() -> list[dict]:
     return yaml.safe_load(FILE.read_text())["announcements"] if FILE.exists() else []
+
+
+def whats_new(path: str, days: int = 30, limit: int = 2) -> list[dict]:
+    """The newest announcements whose button opens this page, launched in the last `days` days (for the
+    "What's new" card on top of that tab)."""
+    since = date.today() - timedelta(days=days)
+    fresh = [a for a in load() if (a.get("cta_path") or "").split("?")[0].split("#")[0] == path
+             and (not a.get("date") or _day(a["date"]) >= since)]
+    return list(reversed(fresh))[:limit]
+
+
+def _day(value) -> date:
+    return value if isinstance(value, date) else date.fromisoformat(str(value))
 
 
 def get(announcement_id: str) -> dict | None:
