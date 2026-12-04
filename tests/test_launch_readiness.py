@@ -114,3 +114,14 @@ def test_search_now_and_email_waits_for_a_confirmed_email(client, db, outbox, mo
     client.get(_verify_link(outbox))
     client.post("/run", data={"email": "true"})
     assert started[-1] is True
+
+
+def test_calls_to_action_are_pop_ups(client, db, outbox):
+    signup(client, email="new@example.com")
+    first = client.get("/jobs").text
+    assert '<dialog class="modal" data-auto-open' in first and 'action="/verify/resend"' in first
+    assert '<dialog class="modal" data-auto-open' not in client.get("/jobs").text      # once per sign-in
+    after_search = client.post("/run", data={"email": "true"}).text
+    assert "data-auto-open" in after_search and "Confirm your email first" in after_search
+    page = client.get("/jobs").text                                                     # waitlists ask in a pop-up
+    assert 'data-dialog="pro-dialog"' in page and 'id="pro-dialog"' in page and 'id="referral-dialog"' in page

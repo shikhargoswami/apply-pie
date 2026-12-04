@@ -119,6 +119,17 @@
 </nav>
 {% endif %}
 
+{% if dialog %}{# a call to action: a pop-up, not a toast (web.ask) #}
+<dialog class="modal" data-auto-open aria-labelledby="dlg-title" open>
+  <h2 id="dlg-title">{{ dialog.title }}</h2>
+  <p class="muted">{{ dialog.body }}</p>
+  <div class="modal-actions">
+    <form method="dialog"><button class="btn secondary pill">{{ dialog.close }}</button></form>
+    {% for a in dialog.actions %}<form method="post" action="{{ a.url }}"><button class="btn pill">{{ a.label }}</button></form>{% endfor %}
+  </div>
+</dialog>
+{% endif %}
+
 {% if flash %}
 <div class="toasts" role="status"><div class="toast {{ flash[0] }}"><svg class="i"><use href="#i-{{ 'alert' if flash[0] == 'error' else 'check' }}"/></svg><div>{{ flash[1] }}</div></div></div>
 {% endif %}

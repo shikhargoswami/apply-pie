@@ -198,8 +198,8 @@ flowchart LR
   stored (`terms_accepted_at`). Terms live at `/terms`; both legal pages name a grievance contact
   (set `GRIEVANCE_EMAIL`; until then the pages say "reply to any email").
 - **Email confirmation:** new accounts get a "Confirm your email" link (signed, 7 days, tied to the address).
-  Until they click it, the Jobs page shows a banner with "Send a new link", and **daily emails are held back, not
-  lost**: the jobs stay unseen, and confirming sends the first shortlist straight away. Changing the login email
+  Until they click it, a pop-up on the Jobs page (once per sign-in) offers "Send a new link", "Search now & email"
+  opens the same pop-up instead of searching, and **daily emails are held back, not lost**: the jobs stay unseen, and confirming sends the first shortlist straight away. Changing the login email
   asks for confirmation again. Accounts from before 4 Dec 2026 count as confirmed.
 
 ### 6.3 Emails
@@ -265,8 +265,10 @@ one-line summary, so the message reads naturally either way:
 ### 6.6a Waitlists: "Get Pro" and "Request referral"
 Neither feature exists yet. These buttons measure who would use them before we build them (see
 [monetization-and-growth.md](monetization-and-growth.md) §9):
-- A **Pro card** on Jobs ("coming soon", planned ₹299 for 30 days) with **Get Pro**.
-- A **Request referral** button on every job, which records the company.
+- A **Pro card** on Jobs ("coming soon", planned ₹299 for 30 days) with **Get Pro**, which opens a pop-up describing
+  Pro with **Join the waitlist** / **Not now**.
+- A **Request referral** button on every job, which opens a pop-up explaining referral reviews at that company and
+  records the company on **Join the waitlist**.
 - Each tap adds a row to the `waitlist` table (once per person, feature and company) and a `waitlist_pro` /
   `waitlist_referral` event. Nobody is charged or promised anything; the flash message says we'll email them at launch.
 - The admin page shows **"Would people pay? Waitlists"**: people on the Pro list (and % of accounts), people wanting
@@ -920,6 +922,7 @@ Both sites run in **private mode** (`PRIVATE_MODE=1`, set per site in `deploy/st
 | 4 Dec 2026 | Launch readiness + waitlists | Terms of Service, 18+ consent at sign-up, grievance contact, email confirmation before daily emails; "Get Pro" and "Request referral" waitlists with an admin card |
 | 4 Dec 2026 | Easier role picking | Name required at sign-up; onboarding role chips toggle off; Settings roles box is an autocomplete with chips |
 | 4 Dec 2026 | What's new everywhere + admin search status | What's new cards on Jobs, Settings and Companies (30 days per announcement); 3 new announcements ready to send; admin Users table shows email time and search status; scheduled searches show as running |
+| 4 Dec 2026 | Calls to action as pop-ups | Anything asking the user to act (confirm email, send a new link, join a waitlist) is a pop-up with the action button; plain feedback stays a toast |
 
 ---
 

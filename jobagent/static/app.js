@@ -133,6 +133,27 @@
     syncChips();
   }));
   if (rolesInput) rolesInput.addEventListener("input", syncChips);
+  // Calls to action are pop-ups. Server-side ones (web.ask) arrive rendered with "open"; make them modal.
+  document.querySelectorAll("dialog[data-auto-open]").forEach((d) => { d.close(); d.showModal(); });
+  // A form with data-dialog="id" asks in that pop-up first; "[data-dialog-confirm]" there submits it.
+  // [data-fill="company"] spots in the pop-up show the form's company. Without JS the form just submits.
+  document.querySelectorAll("form[data-dialog]").forEach((f) => f.addEventListener("submit", (e) => {
+    if (f.dataset.confirmed) return;
+    const d = document.getElementById(f.dataset.dialog);
+    if (!d || !d.showModal) return;
+    e.preventDefault();
+    const company = f.elements.company ? f.elements.company.value : "";
+    d.querySelectorAll('[data-fill="company"]').forEach((el) => { el.textContent = company; });
+    d.querySelector("[data-dialog-confirm]").onclick = () => { f.dataset.confirmed = "1"; d.close(); f.requestSubmit(); };
+    d.showModal();
+  }));
+  // Clicking the dark area outside a pop-up closes it.
+  document.querySelectorAll("dialog.modal").forEach((d) => d.addEventListener("click", (e) => {
+    const r = d.getBoundingClientRect();
+    const outside = e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    if (e.target === d && outside) d.close();
+  }));
+
   // What's new: one announcement at a time. Swipe or scroll natively; arrows and dots jump; it advances every
   // 8 seconds unless the reader is hovering, focused inside, or asked for reduced motion.
   document.querySelectorAll("[data-news]").forEach((box) => {

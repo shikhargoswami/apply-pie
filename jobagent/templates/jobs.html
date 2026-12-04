@@ -17,12 +17,6 @@
 
 {% include "_whats_new.html" %}
 
-{% if not s.email_verified %}
-<section class="banner error"><svg class="i"><use href="#i-mail"/></svg>
-  <div style="flex:1"><b>Confirm your email to get your shortlist.</b> We sent a link to {{ user.email }}. Your jobs show up here either way; emails start once you confirm.</div>
-  <form method="post" action="/verify/resend"><button class="btn secondary sm">Send a new link</button></form></section>
-{% endif %}
-
 {% if welcome or (running and not jobs and not applied_count) %}
 <section class="banner baking"><span class="bake-ic">🥧</span>
   <div><b>Your first batch is baking.</b> We're checking every company's careers page for {{ s.roles|join(", ") }} roles now.
@@ -55,9 +49,31 @@
       abroad filters by country and visa, and a weekly progress report. Planned price ₹299 for 30 days.</p>
   </div>
   {% if on_pro_list %}<span class="chip"><svg class="i"><use href="#i-check"/></svg>You're on the waitlist</span>
-  {% else %}<form method="post" action="/waitlist"><input type="hidden" name="feature" value="pro">
+  {% else %}<form method="post" action="/waitlist" data-dialog="pro-dialog"><input type="hidden" name="feature" value="pro">
     <button class="btn pill">Get Pro</button></form>{% endif %}
 </section>
+
+{# Pop-ups for the two waitlists: the forms above submit only after "Join the waitlist" here. #}
+<dialog class="modal" id="pro-dialog" aria-labelledby="pro-title">
+  <h2 id="pro-title">{{ app_name }} Pro is coming soon</h2>
+  <ul class="modal-list">
+    <li>Matching jobs on WhatsApp within an hour of posting</li>
+    <li>Resume points and a referral note tailored to each job</li>
+    <li>Abroad filters by country and visa sponsorship</li>
+    <li>A weekly report on your applications and replies</li>
+  </ul>
+  <p class="muted">Planned price ₹299 for 30 days. Joining the waitlist is free and commits you to nothing; we'll email you first when Pro launches.</p>
+  <div class="modal-actions"><form method="dialog"><button class="btn secondary pill">Not now</button></form>
+    <button type="button" class="btn pill" data-dialog-confirm>Join the waitlist</button></div>
+</dialog>
+<dialog class="modal" id="referral-dialog" aria-labelledby="ref-title">
+  <h2 id="ref-title">Get a referral review at <span data-fill="company"></span></h2>
+  <p class="muted">Coming soon: a verified employee at <span data-fill="company"></span> reviews your profile for this kind of role,
+    gives you honest feedback, and may refer you through the company's own portal. Join the waitlist and we'll email you
+    when referral reviews open there. It's free and commits you to nothing.</p>
+  <div class="modal-actions"><form method="dialog"><button class="btn secondary pill">Not now</button></form>
+    <button type="button" class="btn pill" data-dialog-confirm>Join the waitlist</button></div>
+</dialog>
 
 <section data-filter-scope class="stack">
   <div class="row" style="justify-content:space-between">
@@ -97,7 +113,7 @@
       <div class="item-actions">
         <button type="button" class="btn secondary sm" data-copy="{{ j.referral }}" data-track="copy_referral" data-meta="{{ j.company }}" title="Copy the LinkedIn referral message"><svg class="i"><use href="#i-copy"/></svg><span>Referral msg</span></button>
         {% if j.company in referral_asked %}<button type="button" class="btn secondary sm" disabled title="You're on the referral waitlist for {{ j.company }}"><svg class="i"><use href="#i-check"/></svg>Referral requested</button>
-        {% else %}<form method="post" action="/waitlist"><input type="hidden" name="feature" value="referral"><input type="hidden" name="company" value="{{ j.company }}">
+        {% else %}<form method="post" action="/waitlist" data-dialog="referral-dialog"><input type="hidden" name="feature" value="referral"><input type="hidden" name="company" value="{{ j.company }}">
           <button class="btn secondary sm" title="Coming soon: a verified employee at {{ j.company }} reviews your profile and may refer you. Tap to join the waitlist."><svg class="i"><use href="#i-users"/></svg>Request referral</button></form>{% endif %}
         <a class="btn secondary sm" href="{{ j.url }}" target="_blank" rel="noopener" data-track="open_job" data-meta="{{ j.company }}"><svg class="i"><use href="#i-external"/></svg>Open</a>
         <form method="post" action="/jobs/{{ j.id }}/applied"><input type="hidden" name="applied" value="true">

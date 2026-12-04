@@ -198,7 +198,14 @@ def current_user(request: Request) -> dict:
 
 
 def flash(request: Request, message: str, level: str = "ok") -> None:
+    """Feedback (saved, wrong password…): a toast. Anything asking the user to act goes through ask()."""
     request.session["flash"] = [level, message]
+
+
+def ask(request: Request, title: str, body: str, actions: list[tuple[str, str]] = (), close: str = "Close") -> None:
+    """A call to action shown as a pop-up on the next page: actions are (button label, URL it POSTs to)."""
+    request.session["dialog"] = {"title": title, "body": body, "close": close,
+                                 "actions": [{"label": label, "url": url} for label, url in actions]}
 
 
 def back(path: str) -> RedirectResponse:
@@ -207,7 +214,8 @@ def back(path: str) -> RedirectResponse:
 
 def render(request: Request, name: str, user: dict | None, **ctx):
     msg = request.session.pop("flash", None)
-    base = {"user": user, "flash": msg, "tab": name.split(".")[0], "smtp_ok": mail_configured(),
+    base = {"user": user, "flash": msg, "dialog": request.session.pop("dialog", None), "tab": name.split(".")[0],
+            "smtp_ok": mail_configured(),
             "running": bool(user) and is_running_for(user["id"]), "app_name": APP_NAME, "app_env": APP_ENV,
             "app_version": APP_VERSION, "site_url": SITE_URL, "private": private_mode()}
     if user:
@@ -417,13 +425,22 @@ def _send_verification(user: dict) -> None:
         log.warning("verification email failed: %s", e)
 
 
+def _ask_to_verify(request: Request, user: dict, title: str = "Confirm your email to get your shortlist") -> None:
+    ask(request, title, f"We sent a confirmation link to {user['email']}. Open it to start your daily shortlist and "
+                        "\"Search now & email\". Can't find it? Check spam, or send a new link.",
+        [("Send a new link", "/verify/resend")], close="Later")
+
+
 @app.get("/verify")
 def verify_email(request: Request, token: str = ""):
     user = read_verify_token(token, store.get_user)
     if not user:
-        flash(request, "That confirmation link is invalid or expired. Log in and send a new one from the Jobs page.",
-              "error")
-        return back("/jobs" if request.session.get("uid") else "/login")
+        me = store.get_user(request.session["uid"]) if request.session.get("uid") else None
+        if me:
+            _ask_to_verify(request, me, "That link has expired")
+        else:
+            flash(request, "That confirmation link is invalid or expired. Log in to send a new one.", "error")
+        return back("/jobs" if me else "/login")
     s = store.user_settings(user)
     if not s["email_verified"]:
         store.save_user_settings(user["id"], {"email_verified": True})
@@ -562,6 +579,10 @@ def jobs_page(request: Request, user=Depends(current_user)):
         ("Copy a referral message for a job", analytics.user_did(user["id"], "copy_referral")),
         ("Mark a job as applied", bool(applied)),
     ]
+    if not s["email_verified"] and not request.session.get("verify_prompted"):
+        request.session["verify_prompted"] = True  # once per sign-in; "Search now & email" asks again
+        if "dialog" not in request.session:  # don't replace a pop-up that's already waiting
+            _ask_to_verify(request, user)
     waitlist = store.user_waitlist(user["id"])
     return render(request, "jobs.html", user, jobs=jobs, runs=runs, fresh=sum(j["p"] == "P1" for j in jobs),
                   on_pro_list=("pro", "") in waitlist, referral_asked={c for f, c in waitlist if f == "referral"},
@@ -594,8 +615,7 @@ def waitlist_join(request: Request, feature: str = Form(...), company: str = For
 def run_now(request: Request, email: bool = Form(True), user=Depends(current_user)):
     if email and not store.user_settings(user)["email_verified"]:
         # The email couldn't be sent anyway; Preview still works for looking at jobs without email.
-        flash(request, f"Confirm your email first: open the link we sent to {user['email']}, or send a new one "
-                       "with the button above. Then search again.", "error")
+        _ask_to_verify(request, user, "Confirm your email first")
     elif is_running_for(user["id"]):
         flash(request, "Your search is already running. This page updates automatically.", "error")
     else:
