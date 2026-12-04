@@ -130,3 +130,13 @@ def test_search_runs_in_its_own_lower_priority_process(monkeypatch):
     assert pipeline._fetch([], ["Product Manager"], 30) == []         # a real spawned child process
     found = [SourceResult("Acme", "greenhouse", [Job("Acme", "PM", "https://x", posted_at=AT_1900)])]
     assert pickle.loads(pickle.dumps(found)) == found                   # results survive the trip back
+
+
+def test_scheduled_search_shows_as_running_for_its_users(calls, db, monkeypatch):
+    uid = _user(db, "p@example.com", 19)
+    during = []
+    real = pipeline.fetch_all
+    monkeypatch.setattr(pipeline, "fetch_all", lambda companies, ctx: during.append(pipeline.is_running_for(uid))
+                        or real(companies, ctx))
+    pipeline.prefetch_next_hour(AT_1815)
+    assert during == [True] and not pipeline.is_running_for(uid)

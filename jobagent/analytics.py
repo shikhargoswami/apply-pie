@@ -374,12 +374,17 @@ def metrics(days: int = 30) -> dict:
             "(SELECT COUNT(*) FROM user_jobs j WHERE j.user_id=u.id AND j.emailed_at IS NOT NULL) delivered, "
             "(SELECT COUNT(*) FROM user_jobs j WHERE j.user_id=u.id AND j.applied_at IS NOT NULL) applied "
             "FROM users u ORDER BY u.created_at DESC")]
+        last_runs = {r["user_id"]: dict(r) for r in con.execute(
+            "SELECT r.user_id, r.started_at, r.finished_at, r.status, r.new_jobs, r.message FROM runs r "
+            "JOIN (SELECT user_id, MAX(id) id FROM runs GROUP BY user_id) latest ON latest.id = r.id")}
         event_rows = one("SELECT COUNT(*) FROM events")
         users_total = one("SELECT COUNT(*) FROM users")
 
     for u in users:
         st = store.user_settings(u)
         u["roles"], u["years"], u["daily_email"] = ", ".join(st["roles"]), st["years_experience"], st["daily_email"]
+        u["run_hour"] = int(st["run_hour"])
+        u["last_run"] = last_runs.get(u["id"])
         u.pop("settings", None)
 
     role_counts = Counter(r for st in settings for r in st["roles"])

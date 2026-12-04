@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block content %}
 <div class="page-head"><div><h1>Settings</h1><p class="muted">What to search for, and how your daily email and referral messages look.</p></div></div>
+{% include "_whats_new.html" %}
 
 <form method="post" action="/settings" class="stack" style="gap:20px">
   <section class="card">

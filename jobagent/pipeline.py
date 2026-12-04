@@ -283,10 +283,12 @@ def prefetch_next_hour(now: datetime | None = None) -> None:
     try:
         with _run_lock:  # waits for a manual run that is still going
             log.info("prefetching %s IST for users %s", slot, due)
+            _running_for.update(due)  # their Jobs page and the admin page show "searching"
             _prefetched[slot] = _search_or_reuse(_runnable(due))
     except Exception:
         log.exception("prefetch for %s failed; delivery will search again", slot)
     finally:
+        _running_for.difference_update(due)
         ready.set()
 
 

@@ -291,15 +291,22 @@
 </div>
 
 <section class="card" id="users">
-  <div class="card-head"><div><h2>Users ({{ m.users|length }})</h2><p class="muted">Newest first. Last seen = last page view or action.</p></div></div>
+  <div class="card-head"><div><h2>Users ({{ m.users|length }})</h2><p class="muted">Newest first. Last seen = last page view or action. Search = running now, or their latest search and whether it was emailed.</p></div></div>
   <div class="table-wrap"><table>
-    <tr><th>User</th><th class="hide-sm">Joined</th><th>Last seen</th><th class="hide-sm">Searching for</th><th class="num">Delivered</th><th class="num">Applied</th><th>Role</th></tr>
+    <tr><th>User</th><th class="hide-sm">Joined</th><th>Last seen</th><th class="hide-sm">Searching for</th><th>Email time</th><th>Search</th><th class="num">Delivered</th><th class="num">Applied</th><th>Role</th></tr>
     {% for u in m.users %}
     <tr>
       <td><b>{{ u.name or "—" }}</b><div class="muted">{{ u.email }}</div></td>
       <td class="hide-sm">{{ (u.created_at or "")[:10] }}</td>
       <td>{{ u.last_seen|ago if u.last_seen else "never" }}</td>
       <td class="hide-sm">{{ u.roles }} &middot; {{ "%g"|format(u.years|float) }} yrs{% if not u.daily_email %} &middot; <span class="muted">email off</span>{% endif %}</td>
+      <td>{% if u.daily_email %}{{ "%02d:00"|format(u.run_hour) }} IST{% else %}<span class="muted">Off</span>{% endif %}</td>
+      <td>{% set r = u.last_run %}
+        {% if u.searching %}<span class="chip running">Searching now</span>
+        {% elif r %}<span class="chip {{ r.status }}">{{ r.status }}</span>
+          <div class="muted">{{ (r.finished_at or r.started_at)|ago }}{% if r.new_jobs is not none %} &middot; {{ r.new_jobs }} new{% endif %}
+            &middot; {{ "emailed" if (r.message or "").startswith("Emailed") else (r.message or "not emailed")|truncate(40) }}</div>
+        {% else %}<span class="muted">Never</span>{% endif %}</td>
       <td class="num">{{ u.delivered }}</td><td class="num">{{ u.applied }}</td>
       <td>
         <form method="post" action="/admin/users/{{ u.id }}/admin" data-confirm="{{ 'Remove admin access for' if u.is_admin else 'Give admin access to' }} {{ u.email }}?">

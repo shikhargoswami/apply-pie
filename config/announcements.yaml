@@ -9,9 +9,13 @@
 #   how:       steps to use it
 #   why:       how it helps them
 #   cta_label / cta_path: the button and the page it opens
+#   date:      launch day (YYYY-MM-DD). The "What's new" card on the page cta_path opens shows it for 30 days.
+#
+# Rule: every customer-facing feature ships with an entry here, so the website card and the email are ready.
 
 announcements:
   - id: 2026-12-careers-links
+    date: 2026-12-02
     subject: "New in Apply Pie: open any company's careers page in one click"
     title: "Every company now links straight to its careers page"
     what: >-
@@ -27,3 +31,56 @@ announcements:
       it. Everything there is the company's own listing, not a repost.
     cta_label: Open Companies
     cta_path: /companies?ref=announcement
+
+  - id: 2026-12-more-workday-jobs
+    date: 2026-12-02
+    subject: "New in Apply Pie: every matching job from Accenture, Citi, Cisco and 40+ more"
+    title: "We now read every matching job at big companies"
+    what: >-
+      For 46 large companies, including Accenture, Citi, Cisco, NVIDIA, Mastercard and Wells Fargo, we used to
+      read only the first 200 search results per role. Now we read every matching job in India, so nothing at
+      those companies slips past your shortlist.
+    how:
+      - Nothing to do. Your daily email already includes them.
+      - Open the Jobs tab to see everything that's waiting for you.
+    why: >-
+      Big companies often have hundreds of openings for the same role, and the newest aren't always at the top of
+      their search. Reading every one means you see the job the day it's posted, wherever it sits on their site.
+    cta_label: Open my jobs
+    cta_path: /jobs?ref=announcement
+
+  - id: 2026-12-role-picker
+    date: 2026-12-04
+    subject: "New in Apply Pie: pick your job roles in seconds"
+    title: "Choose your roles from 360+ suggestions"
+    what: >-
+      The Job roles box in Settings now suggests roles as you type, from more than 360 common job titles, and shows
+      the ones you've picked as chips you can remove with one tap.
+    how:
+      - Open Settings.
+      - Start typing in Job roles and pick a suggestion, or type any role and press Enter.
+      - Tap × on a role to remove it, then Save. You can pick up to 8 roles.
+    why: >-
+      Adding a related role, like "Product Analyst" next to "Business Analyst", is the easiest way to get more
+      matching jobs. The suggestions show you titles companies actually use.
+    cta_label: Update my roles
+    cta_path: /settings?ref=announcement
+
+  - id: 2026-12-pro-and-referrals-waitlist
+    date: 2026-12-04
+    subject: "Coming to Apply Pie: instant alerts and referral reviews"
+    title: "Instant alerts and referral reviews are coming. Want in first?"
+    what: >-
+      We're building Apply Pie Pro (matching jobs on WhatsApp within an hour of posting, resume points tailored to
+      each job, abroad filters and a weekly progress report) and referral reviews, where an employee at the company
+      looks at your profile and may refer you. Neither is live yet; tell us if you want them.
+    how:
+      - Open the Jobs tab.
+      - Tap "Get Pro" to join the Pro waitlist.
+      - Tap "Request referral" on any job to say you'd like a referral at that company.
+    why: >-
+      Being among the first applicants and having a referral are the two things that most often turn an application
+      into an interview. Joining is free and commits you to nothing; we'll email you first when they launch, and
+      the companies you pick tell us where to find referrers first.
+    cta_label: Open my jobs
+    cta_path: /jobs?ref=announcement
