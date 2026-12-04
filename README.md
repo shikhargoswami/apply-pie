@@ -12,6 +12,9 @@ and the **Now / Next / Later roadmap**): [docs/monetization-and-growth.md](docs/
 [docs/fundraising-guide.md](docs/fundraising-guide.md) · [docs/pitch-deck.md](docs/pitch-deck.md) ·
 going public on LinkedIn without being copied cheaply: [docs/launch-playbook.md](docs/launch-playbook.md)
 
+🔎 **Diligence and premortem** (a skeptical review: pain, alternatives, riskiest assumptions, why it could fail, the
+cheapest real test, verdict): [docs/diligence-premortem.md](docs/diligence-premortem.md)
+
 🎤 **Interview preparation** (pitch, stories, experiments, PM/analyst questions with structured answers):
 [docs/interview-prep.md](docs/interview-prep.md)
 
