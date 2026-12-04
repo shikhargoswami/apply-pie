@@ -43,7 +43,7 @@ companies:
   - {name: Wise, ats: greenhouse, slug: wise}
   - {name: Accenture, ats: workday, host: accenture.wd103.myworkdayjobs.com, tenant: accenture, site: AccentureCareers}
   - {name: PwC, ats: workday, host: pwc.wd3.myworkdayjobs.com, tenant: pwc, site: Global_Experienced_Careers}
-  - {name: Thoughtworks, ats: greenhouse, slug: thoughtworks, careers: "https://www.thoughtworks.com/careers/jobs"}
+  - {name: Thoughtworks, ats: ashby, slug: thoughtworks, careers: "https://www.thoughtworks.com/careers/jobs"}  # moved from Greenhouse, Dec 2026
 
   # ---- Indian product companies / unicorns
   - {name: PhonePe, ats: smartrecruiters, slug: PHONEPELIMITED}
@@ -73,7 +73,8 @@ companies:
   - {name: Commvault, ats: greenhouse, slug: commvault}
   - {name: Coupa, ats: lever, slug: coupa}
   - {name: Coursera, ats: greenhouse, slug: coursera}
-  - {name: Cursor, ats: ashby, slug: cursor, careers: "https://cursor.com/careers"}
+  # Cursor closed its job board (careers page: "No open positions", Dec 2026). Re-enable when it lists jobs again.
+  - {name: Cursor, ats: ashby, slug: cursor, careers: "https://cursor.com/careers", enabled: false}
   - {name: Figma, ats: greenhouse, slug: figma}
   - {name: Fivetran, ats: greenhouse, slug: fivetran}
   - {name: Fresh Prints, ats: greenhouse, slug: freshprints}
