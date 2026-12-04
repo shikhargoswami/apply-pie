@@ -25,18 +25,25 @@ class _Browser:
         from playwright.sync_api import sync_playwright
 
         _slots.acquire()
-        self._pw = sync_playwright().start()
-        self._browser = self._pw.chromium.launch(headless=True, args=LAUNCH_ARGS)
-        self._ctx = self._browser.new_context(
-            user_agent=UA, locale="en-IN", timezone_id="Asia/Kolkata",
-            viewport={"width": 1366, "height": 900},
-        )
-        return self._ctx.new_page()
+        self._pw = self._browser = None
+        try:
+            self._pw = sync_playwright().start()
+            self._browser = self._pw.chromium.launch(headless=True, args=LAUNCH_ARGS)
+            self._ctx = self._browser.new_context(
+                user_agent=UA, locale="en-IN", timezone_id="Asia/Kolkata",
+                viewport={"width": 1366, "height": 900},
+            )
+            return self._ctx.new_page()
+        except BaseException:  # e.g. Chromium out of memory: give the only slot back, or later searches hang
+            self.__exit__(None, None, None)
+            raise
 
     def __exit__(self, *exc):
         try:
-            self._browser.close()
-            self._pw.stop()
+            if self._browser:
+                self._browser.close()
+            if self._pw:
+                self._pw.stop()
         finally:
             _slots.release()
 

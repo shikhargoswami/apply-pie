@@ -38,6 +38,7 @@ log = logging.getLogger(__name__)
 HERE = Path(__file__).parent
 templates = Jinja2Templates(directory=str(HERE / "templates"))
 scheduler = BackgroundScheduler(timezone="Asia/Kolkata")
+SCHEDULE_DEPTH = 4  # hours that may queue behind a slow one; 4 searches + 4 deliveries + 2 others fit the 10 scheduler threads
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 # Grievance contact shown on the public Terms and Privacy pages (IT Rules 2021 / DPDP Act). Never falls back to
 # the sending account, which may be someone's personal inbox; unset, the pages say "reply to any email".
@@ -60,11 +61,13 @@ async def lifespan(_app):
     threading.Thread(target=housekeeping.safe_cleanup, daemon=True).start()
     if os.environ.get("RUN_SCHEDULER", "1") == "1":
         # Each user is emailed exactly at their chosen hour (IST): the search for that hour starts
-        # PREFETCH_MINUTES early, and the emails go out on the hour.
+        # PREFETCH_MINUTES early, and the emails go out on the hour. max_instances: while one hour's search runs
+        # long, the next hours must still start (they queue on pipeline's run lock); with the default of 1 the
+        # scheduler silently skipped them and those users got no email that day (2–3 Dec 2026).
         scheduler.add_job(prefetch_next_hour, CronTrigger(minute=60 - PREFETCH_MINUTES), id="prefetch",
-                          replace_existing=True, misfire_grace_time=600, coalesce=True)
+                          replace_existing=True, misfire_grace_time=600, coalesce=True, max_instances=SCHEDULE_DEPTH)
         scheduler.add_job(deliver_scheduled, CronTrigger(minute=0), id="hourly", replace_existing=True,
-                          misfire_grace_time=1800, coalesce=True)
+                          misfire_grace_time=1800, coalesce=True, max_instances=SCHEDULE_DEPTH)
     if scheduler.get_jobs():
         if not scheduler.running:
             scheduler.start()

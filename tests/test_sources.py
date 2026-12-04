@@ -310,3 +310,40 @@ def test_browser_sites_run_alongside_api_companies(monkeypatch):
     monkeypatch.setattr(pipeline, "fetch_company", fake)
     companies = [{"name": "Api", "ats": "greenhouse"}, {"name": "Site", "ats": "browser"}, {"name": "Api2", "ats": "lever"}]
     assert [r.company for r in pipeline.fetch_all(companies, None)] == ["Api", "Api2", "Site"]
+
+
+def test_a_403_during_the_rescue_frees_the_browser_slot_first(monkeypatch):
+    """An open rescue page holds the only Chromium slot; a 403 from the next company must not wait on it."""
+    import httpx
+    from jobagent import browser, http
+    monkeypatch.setattr(http.time, "sleep", lambda s: None)
+    closed, slot_free_at_fallback = [], []
+
+    class OpenPage:
+        def close(self):
+            closed.append(1)
+
+    client = http.Http(retries=1)
+    client.client = httpx.Client(transport=httpx.MockTransport(lambda req: httpx.Response(403)))
+    client.browser_on_rate_limit = True
+    client._session = ("https://a.example", OpenPage())               # company A's rescue page is still open
+    monkeypatch.setattr(browser, "fetch_via_browser",
+                        lambda *a, **k: slot_free_at_fallback.append(client._session is None) or {"ok": 1})
+    assert client.get_json("https://b.example/jobs", browser_origin="https://b.example") == {"ok": 1}
+    assert closed == [1] and slot_free_at_fallback == [True]
+
+
+def test_a_failed_chromium_start_gives_the_slot_back(monkeypatch):
+    import sys
+    import types
+
+    import pytest
+    from jobagent import browser
+
+    def broken():
+        raise RuntimeError("Chromium ran out of memory")
+    monkeypatch.setitem(sys.modules, "playwright.sync_api", types.SimpleNamespace(sync_playwright=broken))
+    with pytest.raises(RuntimeError):
+        browser._Browser().__enter__()
+    assert browser._slots.acquire(blocking=False)                      # still free for the next browser
+    browser._slots.release()

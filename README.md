@@ -71,7 +71,8 @@ Each user has their own settings, emailed-job history, applied list and reports.
 **Delivery timing.** The search for the users due at the next hour starts 45 minutes early (at :15) and their emails
 go out on the hour. A search usually takes 15–45 minutes, but since every matching Workday job is read (2 Dec), a day
 when Workday rate-limits the server can stretch it past the hour; the email then goes out as soon as the search ends
-(it waits up to an hour, then searches again). A cut-off that sends on time with whatever was found is on the
+(it waits up to an hour, then searches again). Later hours queue behind a slow search instead of being skipped,
+and a search stuck past 3 hours is stopped. Accounts whose email isn't confirmed aren't searched for until it is. A cut-off that sends on time with whatever was found is on the
 roadmap. A search under 2 hours old that covers
 the roles is reused instead of crawling again; a job posted in that window arrives the next day. "Search now" queues
 behind a running search instead of being refused, and only the person who asked sees "search running".

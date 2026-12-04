@@ -16,7 +16,7 @@ import logging
 import multiprocessing
 import os
 import threading
-from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor
 import time
 from datetime import datetime, timedelta, timezone
 
@@ -71,12 +71,19 @@ def _fetch_here(companies: list[dict], roles: list[str], max_age: int) -> list[S
     return fetch_all(companies, ctx)
 
 
+# A search that runs longer than this is stuck (the slowest real ones took ~2.5 h on Workday's bad days).
+# The child is killed so later hours can run, instead of every email waiting on it until a restart.
+SEARCH_TIMEOUT = 3 * 3600
+
+
 def _fetch(companies: list[dict], roles: list[str], max_age: int) -> list[SourceResult]:
     if not SEARCH_IN_CHILD:
         return _fetch_here(companies, roles, max_age)
-    with ProcessPoolExecutor(max_workers=1, mp_context=multiprocessing.get_context("spawn"),
-                             initializer=_child_init) as pool:
-        return pool.submit(_fetch_here, companies, roles, max_age).result()
+    pool = multiprocessing.get_context("spawn").Pool(1, initializer=_child_init)
+    try:
+        return pool.apply_async(_fetch_here, (companies, roles, max_age)).get(timeout=SEARCH_TIMEOUT)
+    finally:
+        pool.terminate()  # the result is in hand, or the child is stuck: either way it goes
 
 
 RATE_LIMIT_PAUSE = 120  # seconds
@@ -261,9 +268,11 @@ def run(user_ids: list[int] | None = None, send_email: bool = True, mark_seen: b
 
 
 def _due(hour: int) -> list[int]:
-    """Users whose daily email is on and due at this IST hour."""
+    """Users whose daily email is on, confirmed and due at this IST hour. Unconfirmed accounts can't be emailed,
+    so they don't widen the search; their first email after confirming still includes every job since."""
     return [u["id"] for u in _runnable(None)
-            if store.user_settings(u).get("daily_email", True) and int(store.user_settings(u)["run_hour"]) == hour]
+            if (s := store.user_settings(u)).get("daily_email", True) and s.get("email_verified", True)
+            and int(s["run_hour"]) == hour]
 
 
 def _slot(at: datetime) -> str:
@@ -296,9 +305,12 @@ def deliver_scheduled(now: datetime | None = None) -> None:
     """Runs on the hour: email every user due now, using the search prefetched for this hour."""
     now = (now or datetime.now(IST)).astimezone(IST)
     slot = _slot(now)
-    for stale in [k for k in {*_prefetched, *_prefetch_ready} if k < slot]:  # e.g. a missed delivery
-        _prefetched.pop(stale, None)
-        _prefetch_ready.pop(stale, None)
+    # Drop leftovers of earlier hours (e.g. a missed delivery), but never one whose search is still running:
+    # that hour's delivery may be waiting for it right now.
+    for stale in [k for k in {*_prefetched, *_prefetch_ready} if k < slot]:
+        if stale not in _prefetch_ready or _prefetch_ready[stale].is_set():
+            _prefetched.pop(stale, None)
+            _prefetch_ready.pop(stale, None)
     due = _due(now.hour)
     pending = _prefetch_ready.get(slot)
     if pending and not pending.is_set():

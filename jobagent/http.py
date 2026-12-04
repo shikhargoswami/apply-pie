@@ -105,6 +105,7 @@ class Http:
                 return self._browser_session(browser_origin).fetch(method, url, json_body, params)
 
             log.info("Falling back to headless browser for %s", url)
+            self.close_browser()  # a rescue page may hold the only Chromium slot; waiting on it would hang forever
             return browser.fetch_via_browser(browser_origin, method, url, json_body, params)
         raise Blocked(str(last_exc))
 
