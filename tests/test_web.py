@@ -38,7 +38,9 @@ def test_signup_can_be_closed(client, monkeypatch):
 def test_signup_validation(client, db):
     signup(client)
     client.post("/logout")
-    client.post("/signup", data={"email": "a@example.com", "password": "secret123", "confirm": "secret123"})
+    client.post("/signup", data={"email": "a@example.com", "password": "secret123", "confirm": "secret123", "agree": "true"})
+    client.post("/signup", data={"email": "b@example.com", "password": "secret123", "confirm": "secret123"})  # no consent
+    client.post("/signup", data={"email": "d@example.com", "password": "secret123", "agree": "true", "name": "  "})  # no name
     client.post("/signup", data={"email": "c@example.com", "password": "short", "confirm": "short"})
     assert db.user_count() == 1
 
@@ -179,3 +181,12 @@ def test_companies_tab_links_to_each_careers_page(client, db):
         "https://jobs.example.com/search"
     assert careers_url({"ats": "ashby", "slug": "cursor", "careers": "https://cursor.com/careers"}) == \
         "https://cursor.com/careers"
+
+
+def test_settings_roles_box_suggests_job_roles(client, db):
+    from jobagent.config import ROLE_SUGGESTIONS
+    assert len(ROLE_SUGGESTIONS) > 300 and "Product Manager" in ROLE_SUGGESTIONS
+    assert len(set(map(str.lower, ROLE_SUGGESTIONS))) == len(ROLE_SUGGESTIONS)  # no duplicates
+    signup(client)
+    page = client.get("/settings").text
+    assert 'data-role-picker="role-options"' in page and '<option value="Data Scientist">' in page

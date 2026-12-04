@@ -1,0 +1,101 @@
+"""Terms and consent at sign-up, email verification, and the "Get Pro" / "Request referral" waitlists."""
+import re
+
+import pytest
+
+import jobagent.pipeline as pipeline
+import jobagent.web as web
+from conftest import signup
+from jobagent import auth, store
+
+
+@pytest.fixture
+def outbox(monkeypatch):
+    sent = []
+    monkeypatch.setattr(web, "mail_configured", lambda: True)
+    monkeypatch.setattr(web, "send_report", lambda to, subject, body, path, text="": sent.append((to, subject, text)))
+    monkeypatch.setattr(web, "run", lambda **k: None)  # verifying would start a live search
+    auth.verify_limiter._hits.clear()
+    return sent
+
+
+def _verify_link(sent):
+    return re.search(r"/verify\?token=[\w.\-]+", sent[-1][2]).group(0)
+
+
+def test_terms_page_is_public_and_linked(client):
+    page = client.get("/terms")
+    assert page.status_code == 200 and "18 or older" in page.text and "Grievance officer" in page.text
+    assert 'href="/terms"' in client.get("/signup").text
+
+
+def test_signup_needs_consent_and_records_it(client, db):
+    client.post("/signup", data={"email": "x@example.com", "password": "secret123"})
+    assert db.get_user_by_email("x@example.com") is None
+    signup(client, email="y@example.com")
+    assert store.user_settings(db.get_user_by_email("y@example.com"))["terms_accepted_at"]
+
+
+def test_new_accounts_confirm_their_email_before_daily_emails(client, db, outbox):
+    signup(client, email="new@example.com")
+    user = db.get_user_by_email("new@example.com")
+    assert not store.user_settings(user)["email_verified"]
+    assert outbox[-1][0] == "new@example.com" and outbox[-1][1] == "Confirm your email for Apply Pie"
+    assert "Confirm your email to get your shortlist" in client.get("/jobs").text
+
+    client.get(_verify_link(outbox))
+    assert store.user_settings(db.get_user(user["id"]))["email_verified"]
+    assert "Confirm your email to get your shortlist" not in client.get("/jobs").text
+
+
+def test_verification_link_dies_when_the_email_changes(client, db, outbox):
+    signup(client, email="old@example.com")
+    link = _verify_link(outbox)
+    client.post("/account", data={"name": "A", "email": "new@example.com", "password": "secret123"})
+    client.get(link)
+    user = db.get_user_by_email("new@example.com")
+    assert not store.user_settings(user)["email_verified"]  # old link was for the old address
+    client.get(_verify_link(outbox))  # the new one, sent on the change, works
+    assert store.user_settings(db.get_user(user["id"]))["email_verified"]
+
+
+def test_garbage_token_does_nothing(client, db, outbox):
+    signup(client, email="z@example.com")
+    client.get("/verify?token=nonsense")
+    assert not store.user_settings(db.get_user_by_email("z@example.com"))["email_verified"]
+
+
+def test_existing_accounts_count_as_verified(db):
+    uid = db.create_user("old@example.com", "x", "")
+    assert store.user_settings(db.get_user(uid))["email_verified"]
+
+
+def test_unverified_users_get_no_daily_email_and_lose_no_jobs(db, monkeypatch):
+    from jobagent.models import Job, SourceResult
+    monkeypatch.setattr(pipeline, "mail_configured", lambda: True)
+    sent = []
+    monkeypatch.setattr(pipeline, "send_report", lambda *a, **k: sent.append(a))
+    uid = db.create_user("u@example.com", "x", "")
+    db.save_user_settings(uid, {"roles": ["Product Manager"], "onboarded": True, "email_verified": False,
+                                "include_unknown_experience": True})
+    results = [SourceResult("Acme", "greenhouse", [Job("Acme", "Product Manager", "https://acme/1", "Bengaluru")])]
+    out = pipeline.deliver(db.get_user(uid), results, send_email=True, mark_seen=None)
+    assert not sent and out["message"].startswith("Not emailed yet") and not db.seen_keys(uid)
+
+
+def test_waitlists(client, db):
+    signup(client)
+    uid = db.get_user_by_email("a@example.com")["id"]
+    page = client.get("/jobs").text
+    assert "Get Pro" in page
+    client.post("/waitlist", data={"feature": "pro"})
+    client.post("/waitlist", data={"feature": "pro"})  # twice counts once
+    client.post("/waitlist", data={"feature": "referral", "company": "Stripe"})
+    assert client.post("/waitlist", data={"feature": "referral"}).status_code == 400  # needs a company
+    assert client.post("/waitlist", data={"feature": "anything"}).status_code == 400
+    assert db.user_waitlist(uid) == {("pro", ""), ("referral", "Stripe")}
+    assert "on the waitlist" in client.get("/jobs").text
+    summary = db.waitlist_summary()
+    assert summary["pro"] == 1 and summary["companies"] == [{"name": "Stripe", "value": 1}]
+    db.delete_user(uid)
+    assert db.waitlist_summary()["pro"] == 0

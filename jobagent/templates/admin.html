@@ -47,7 +47,9 @@
    "company_added": "Added a company", "application_added": "Added an application by hand", "Direct / unknown": "Direct / unknown",
    "onboarding_roles": "Chose roles (onboarding)", "onboarding_done": "Finished onboarding", "first_search_started": "First search started",
    "email": "Daily email", "password_reset_requested": "Asked for a password reset", "password_reset_done": "Reset their password",
-   "gate_pass": "Entered a beta access code", "gate_fail": "Wrong beta access code"} %}
+   "gate_pass": "Entered a beta access code", "gate_fail": "Wrong beta access code",
+   "email_verified": "Confirmed their email", "waitlist_pro": "Joined the Pro waitlist",
+   "waitlist_referral": "Requested a referral (waitlist)"} %}
 {% set cta_names = {"hero": "Hero: Get started", "final": "Bottom: Start free", "sticky": "Phone: sticky button", "nav-signup": "Header: Get started",
    "nav-login": "Header: Log in", "hero-login": "Hero: Log in link", "footer": "Footer: Create account", "nav-how": "Header: How it works",
    "nav-why": "Header: Why Apply Pie", "nav-companies": "Header: Companies", "nav-faq": "Header: FAQ"} %}
@@ -93,6 +95,17 @@
   </ul>
 </section>
 {% endif %}
+
+<section class="card" id="waitlist">
+  <div class="card-head"><div><h2>Would people pay? Waitlists</h2><p class="muted">"Get Pro" and "Request referral" on the Jobs page. Neither feature exists yet; each tap is a vote. All time.</p></div></div>
+  <div class="grid-3">
+    <div class="stat accent"><div class="k"><svg class="i"><use href="#i-sparkles"/></svg>Pro waitlist</div><div class="v">{{ num(waitlist.pro) }}</div>
+      <div class="s">{{ "%.0f"|format(100 * waitlist.pro / sy.users) if sy.users else 0 }}% of all accounts</div></div>
+    <div class="stat"><div class="k"><svg class="i"><use href="#i-users"/></svg>Want referral reviews</div><div class="v">{{ num(waitlist.referral) }}</div>
+      <div class="s">{{ num(waitlist.referral_requests) }} requests in total</div></div>
+    <div><h3 style="margin:0 0 10px">Companies people want referrals at</h3>{{ bars(waitlist.companies, "No requests yet") }}</div>
+  </div>
+</section>
 
 <h2 class="section-title"><svg class="i"><use href="#i-users"/></svg>Growth</h2>
 <section class="stats">

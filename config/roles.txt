@@ -1,0 +1,400 @@
+# Job roles suggested in the Settings "Job roles" box. One per line; lines starting with # are ignored.
+# Suggestions only: people can still type any role. Keep titles short, because a role matches every job
+# title that contains it ("Software Engineer" also finds "Senior Software Engineer II").
+
+# Software engineering
+Software Engineer
+Software Developer
+Software Development Engineer
+SDE
+Senior Software Engineer
+Staff Software Engineer
+Principal Software Engineer
+Engineering Manager
+Director of Engineering
+Backend Engineer
+Backend Developer
+Frontend Engineer
+Frontend Developer
+Full Stack Engineer
+Full Stack Developer
+Web Developer
+Mobile Engineer
+Android Developer
+iOS Developer
+React Developer
+React Native Developer
+Flutter Developer
+Java Developer
+Python Developer
+Golang Developer
+Node.js Developer
+.NET Developer
+PHP Developer
+Ruby on Rails Developer
+C++ Developer
+Embedded Software Engineer
+Firmware Engineer
+Game Developer
+Blockchain Developer
+Salesforce Developer
+SAP Consultant
+ServiceNow Developer
+Mainframe Developer
+Solutions Architect
+Software Architect
+Technical Lead
+Tech Lead
+Member of Technical Staff
+Application Developer
+API Engineer
+Integration Engineer
+Platform Engineer
+
+# Infrastructure, cloud and security
+DevOps Engineer
+Site Reliability Engineer
+SRE
+Cloud Engineer
+Cloud Architect
+AWS Engineer
+Azure Engineer
+Infrastructure Engineer
+Systems Engineer
+System Administrator
+Network Engineer
+Database Administrator
+Release Engineer
+Build Engineer
+Security Engineer
+Cybersecurity Analyst
+Information Security Analyst
+Application Security Engineer
+Penetration Tester
+SOC Analyst
+Security Architect
+IT Support Engineer
+IT Administrator
+Technical Support Engineer
+Support Engineer
+
+# Quality
+QA Engineer
+Quality Assurance Engineer
+Test Engineer
+SDET
+Automation Test Engineer
+Performance Test Engineer
+Manual Tester
+
+# Data and AI
+Data Analyst
+Senior Data Analyst
+Data Scientist
+Senior Data Scientist
+Data Engineer
+Big Data Engineer
+Analytics Engineer
+Machine Learning Engineer
+ML Engineer
+AI Engineer
+Applied Scientist
+Research Scientist
+NLP Engineer
+Computer Vision Engineer
+Deep Learning Engineer
+MLOps Engineer
+Generative AI Engineer
+Prompt Engineer
+Business Intelligence Analyst
+BI Developer
+Power BI Developer
+Tableau Developer
+Data Architect
+Data Governance Analyst
+Statistician
+Decision Scientist
+Quantitative Analyst
+Quant Researcher
+Research Analyst
+Insights Analyst
+Analytics Manager
+
+# Product and program
+Product Manager
+Associate Product Manager
+Senior Product Manager
+Group Product Manager
+Principal Product Manager
+Director of Product
+Technical Product Manager
+Product Owner
+Product Analyst
+Product Operations Manager
+Product Marketing Manager
+Program Manager
+Technical Program Manager
+Project Manager
+Delivery Manager
+Scrum Master
+Agile Coach
+Chief of Staff
+Founder's Office
+Strategy Manager
+Growth Manager
+Growth Analyst
+
+# Design and content
+Product Designer
+UX Designer
+UI Designer
+UI/UX Designer
+UX Researcher
+Interaction Designer
+Visual Designer
+Graphic Designer
+Motion Designer
+Brand Designer
+Design Lead
+Content Designer
+UX Writer
+Content Writer
+Copywriter
+Technical Writer
+Content Strategist
+Editor
+Video Editor
+Illustrator
+3D Artist
+Animator
+
+# Business, strategy and consulting
+Business Analyst
+Senior Business Analyst
+Business Development Manager
+Business Development Executive
+Strategy Analyst
+Strategy Consultant
+Management Consultant
+Consultant
+Associate Consultant
+Senior Consultant
+Business Consultant
+Functional Consultant
+Corporate Strategy
+Business Operations Manager
+Operations Analyst
+Operations Manager
+Process Improvement Manager
+Six Sigma
+Transformation Manager
+Change Manager
+Risk Analyst
+Risk Manager
+Compliance Analyst
+Compliance Officer
+Internal Auditor
+Auditor
+Fraud Analyst
+KYC Analyst
+AML Analyst
+
+# Finance and accounting
+Financial Analyst
+Senior Financial Analyst
+FP&A Analyst
+FP&A Manager
+Finance Manager
+Finance Business Partner
+Accountant
+Chartered Accountant
+Cost Accountant
+Accounts Payable
+Accounts Receivable
+Tax Analyst
+Tax Manager
+Treasury Analyst
+Controller
+Investment Banking Analyst
+Investment Banking Associate
+Equity Research Analyst
+Credit Analyst
+Credit Risk Analyst
+Portfolio Manager
+Investment Analyst
+Private Equity Associate
+Venture Capital Analyst
+Wealth Manager
+Relationship Manager
+Actuarial Analyst
+Underwriter
+Payroll Specialist
+ESG Analyst
+ESG Research Analyst
+Sustainability Analyst
+Sustainability Manager
+
+# Marketing
+Marketing Manager
+Digital Marketing Manager
+Digital Marketing Executive
+Performance Marketing Manager
+Growth Marketing Manager
+Brand Manager
+Marketing Analyst
+Marketing Specialist
+SEO Specialist
+SEO Manager
+SEM Specialist
+Social Media Manager
+Content Marketing Manager
+Email Marketing Specialist
+CRM Manager
+Lifecycle Marketing Manager
+Community Manager
+Public Relations Manager
+Communications Manager
+Event Manager
+Market Research Analyst
+Influencer Marketing Manager
+Partnerships Manager
+Affiliate Marketing Manager
+
+# Sales and customers
+Sales
+Sales Executive
+Sales Manager
+Account Executive
+Account Manager
+Key Account Manager
+Enterprise Account Executive
+Sales Development Representative
+Business Development Representative
+Inside Sales
+Pre-Sales Consultant
+Sales Engineer
+Solutions Engineer
+Solutions Consultant
+Customer Success Manager
+Customer Success Associate
+Customer Support
+Customer Service Executive
+Client Partner
+Channel Sales Manager
+Territory Sales Manager
+Area Sales Manager
+Regional Sales Manager
+Revenue Operations
+Sales Operations Analyst
+
+# People and admin
+HR Business Partner
+HR Generalist
+HR Manager
+HR Executive
+Talent Acquisition
+Recruiter
+Technical Recruiter
+Talent Partner
+People Operations
+Learning and Development
+Compensation and Benefits
+HR Analyst
+Office Manager
+Administrative Assistant
+Executive Assistant
+
+# Operations, supply chain and procurement
+Supply Chain Analyst
+Supply Chain Manager
+Logistics Manager
+Procurement Manager
+Procurement Analyst
+Category Manager
+Buyer
+Vendor Manager
+Inventory Analyst
+Demand Planner
+Warehouse Manager
+Fleet Manager
+Merchandiser
+Store Manager
+Retail Manager
+E-commerce Manager
+Marketplace Manager
+
+# Legal
+Legal Counsel
+Corporate Lawyer
+Associate Lawyer
+Paralegal
+Company Secretary
+Contract Manager
+Legal Analyst
+Privacy Analyst
+
+# Engineering (non-software) and manufacturing
+Mechanical Engineer
+Electrical Engineer
+Electronics Engineer
+Civil Engineer
+Chemical Engineer
+Hardware Engineer
+VLSI Engineer
+Design Verification Engineer
+Physical Design Engineer
+RTL Design Engineer
+Analog Design Engineer
+Process Engineer
+Manufacturing Engineer
+Production Engineer
+Quality Engineer
+Reliability Engineer
+Maintenance Engineer
+Automation Engineer
+Robotics Engineer
+Controls Engineer
+Instrumentation Engineer
+Structural Engineer
+Project Engineer
+Site Engineer
+Field Engineer
+Safety Engineer
+Environmental Engineer
+Automotive Engineer
+Aerospace Engineer
+R&D Engineer
+
+# Healthcare and life sciences
+Clinical Research Associate
+Clinical Data Manager
+Medical Writer
+Pharmacovigilance
+Regulatory Affairs
+Biostatistician
+Bioinformatics Scientist
+Healthcare Analyst
+Medical Representative
+Pharmacist
+Nurse
+Doctor
+Lab Technician
+
+# Education
+Teacher
+Instructional Designer
+Curriculum Developer
+Academic Counsellor
+Trainer
+Professor
+
+# Early career
+Graduate Engineer Trainee
+Management Trainee
+Associate
+Analyst
+Senior Analyst
+Senior Associate
+Specialist
+Executive
+Coordinator

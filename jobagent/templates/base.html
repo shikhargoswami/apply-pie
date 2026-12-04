@@ -130,7 +130,7 @@
   {% block content %}{% endblock %}
 </main>
 {% endblock %}
-{% block footer %}<footer class="foot"><span>{{ app_name }} &middot; job hunting, easy as pie &middot; <a href="/privacy">Privacy</a></span><span>{{ app_version }}{% if app_env != "prod" %} &middot; {{ app_env }} environment{% endif %}</span></footer>{% endblock %}
+{% block footer %}<footer class="foot"><span>{{ app_name }} &middot; job hunting, easy as pie &middot; <a href="/terms">Terms</a> &middot; <a href="/privacy">Privacy</a></span><span>{{ app_version }}{% if app_env != "prod" %} &middot; {{ app_env }} environment{% endif %}</span></footer>{% endblock %}
 <script src="/static/app.js?v={{ app_version }}"></script>
 </body>
 </html>

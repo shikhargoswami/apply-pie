@@ -46,7 +46,8 @@ def test_robots_and_sitemap(client):
 def test_signup_carries_role_and_needs_no_confirm(client, db):
     page = client.get("/signup?role=Data%20Scientist").text
     assert "Let's find you Data Scientist jobs" in page and 'value="Data Scientist"' in page
-    r = client.post("/signup", data={"email": "new@example.com", "password": "secret123", "role": "Data Scientist"},
+    r = client.post("/signup", data={"email": "new@example.com", "password": "secret123", "role": "Data Scientist",
+                                     "agree": "true", "name": "Asha"},
                     follow_redirects=False)
     assert r.headers["location"] == "/welcome"
     user = db.get_user_by_email("new@example.com")

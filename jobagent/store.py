@@ -55,6 +55,11 @@ CREATE INDEX IF NOT EXISTS events_user_ts ON events (user_id, ts);
 CREATE TABLE IF NOT EXISTS seeded_companies (name TEXT PRIMARY KEY);
 -- Job detail pages already downloaded (Workday), so later searches don't ask the site again.
 CREATE TABLE IF NOT EXISTS job_details (url TEXT PRIMARY KEY, data TEXT NOT NULL, fetched_at TEXT NOT NULL);
+-- Interest in features that don't exist yet ("Get Pro", "Request a referral"): who to tell when they launch.
+CREATE TABLE IF NOT EXISTS waitlist (
+    user_id INTEGER NOT NULL, feature TEXT NOT NULL, company TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, feature, company)
+);
 -- Which user got which new-feature email (config/announcements.yaml), so nobody gets one twice.
 CREATE TABLE IF NOT EXISTS announcement_sends (
     announcement_id TEXT NOT NULL, user_id INTEGER NOT NULL, sent_at TEXT,
@@ -176,6 +181,7 @@ def export_user(uid: int) -> dict:
             "notifications": "SELECT created_at, level, message, read FROM notifications WHERE user_id=?",
             "activity": "SELECT ts, kind, path, device, meta FROM events WHERE user_id=?",
             "companies_added": "SELECT name, input_url, status, created_at FROM companies WHERE added_by=?",
+            "waitlists": "SELECT feature, company, created_at FROM waitlist WHERE user_id=?",
         }
         out = {"account": user, **{k: [dict(r) for r in con.execute(sql, (uid,))] for k, sql in tables.items()}}
     out["exported_at"] = now_iso()
@@ -188,9 +194,37 @@ def delete_user(uid: int) -> None:
     with connect() as con:
         for sql in ("DELETE FROM user_jobs WHERE user_id=?", "DELETE FROM runs WHERE user_id=?",
                     "DELETE FROM notifications WHERE user_id=?", "DELETE FROM events WHERE user_id=?",
-                    "DELETE FROM announcement_sends WHERE user_id=?",
+                    "DELETE FROM announcement_sends WHERE user_id=?", "DELETE FROM waitlist WHERE user_id=?",
                     "UPDATE companies SET added_by=NULL WHERE added_by=?", "DELETE FROM users WHERE id=?"):
             con.execute(sql, (uid,))
+
+
+WAITLIST_FEATURES = ("pro", "referral")
+
+
+def join_waitlist(uid: int, feature: str, company: str = "") -> bool:
+    """True if this is a new sign-up for that feature (and company, for referrals)."""
+    with connect() as con:
+        return con.execute("INSERT OR IGNORE INTO waitlist (user_id, feature, company, created_at) VALUES (?,?,?,?)",
+                           (uid, feature, company, now_iso())).rowcount == 1
+
+
+def user_waitlist(uid: int) -> set[tuple[str, str]]:
+    with connect() as con:
+        return {(r["feature"], r["company"]) for r in con.execute(
+            "SELECT feature, company FROM waitlist WHERE user_id=?", (uid,))}
+
+
+def waitlist_summary() -> dict:
+    """For the admin dashboard: people per feature, and the companies people want referrals at."""
+    with connect() as con:
+        people = {r[0]: r[1] for r in con.execute(
+            "SELECT feature, COUNT(DISTINCT user_id) FROM waitlist GROUP BY feature")}
+        companies = [{"name": r[0], "value": r[1]} for r in con.execute(
+            "SELECT company, COUNT(*) c FROM waitlist WHERE feature='referral' GROUP BY company ORDER BY c DESC LIMIT 10")]
+        requests = con.execute("SELECT COUNT(*) FROM waitlist WHERE feature='referral'").fetchone()[0]
+    return {"pro": people.get("pro", 0), "referral": people.get("referral", 0), "referral_requests": requests,
+            "companies": companies}
 
 
 def set_admin(uid: int, is_admin: bool) -> None:

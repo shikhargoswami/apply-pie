@@ -163,6 +163,9 @@ def deliver(user: dict, results: list[SourceResult], send_email: bool, mark_seen
         if send_email:
             if not mail_configured():
                 msg = "Email skipped: email is not configured on the server."
+            elif not s["email_verified"]:
+                # Jobs stay unseen, so the first email after they verify includes them.
+                msg = "Not emailed yet: confirm your email address first (link in your inbox)."  # not a server fault
             elif not jobs and not first:
                 # An empty email every day teaches people to ignore us; only the first one says "nothing yet".
                 msg = "No new jobs, so no email was sent."

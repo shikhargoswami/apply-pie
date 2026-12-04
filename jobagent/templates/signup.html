@@ -14,7 +14,9 @@
         <div class="pw"><input id="password" name="password" type="password" minlength="8" autocomplete="new-password" required>
           <button type="button" class="pw-toggle" data-pw-toggle aria-label="Show password">Show</button></div>
         <div class="hint">At least 8 characters.</div></div>
-      <div><label for="name">Your name <span class="muted" style="font-weight:400">(optional)</span></label><input id="name" name="name" autocomplete="name"></div>
+      <div><label for="name">Your name</label><input id="name" name="name" autocomplete="name" maxlength="80" required></div>
+      <label class="agree"><input type="checkbox" name="agree" value="true" required>
+        <span>I'm 18 or older and I agree to the <a href="/terms" target="_blank">Terms</a> and <a href="/privacy" target="_blank">Privacy Policy</a>.</span></label>
       <button class="btn block lg pill">Create account</button>
       <p class="hint" style="text-align:center; margin:0">Free during beta. No card, no spam. Stop emails any time.</p>
     </form>

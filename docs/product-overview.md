@@ -182,7 +182,7 @@ Also: search-engine and social-preview tags (`og:image` is `static/og.png`), `ro
 ### 6.2 Sign-up and onboarding
 ```mermaid
 flowchart LR
-    L["Landing: types 'Data Scientist'"] -->|/signup?role=Data Scientist| S["Sign-up<br/>email + password (+ optional name)<br/>'Let's find you Data Scientist jobs'"]
+    L["Landing: types 'Data Scientist'"] -->|/signup?role=Data Scientist| S["Sign-up<br/>name + email + password<br/>'Let's find you Data Scientist jobs'"]
     S --> W1["Step 2 of 3: roles + experience<br/>quick-pick roles, ± stepper"]
     W1 --> W2["Step 3 of 3: email time, abroad switch,<br/>optional referral profile"]
     W2 --> J["Jobs: 'Your first batch is baking'<br/>+ getting-started checklist"]
@@ -194,6 +194,13 @@ flowchart LR
 - **The first search starts the moment onboarding finishes**, so the first value arrives in minutes, not at 7 PM.
 - A **getting-started checklist** on Jobs (choose roles → first batch → copy a referral → mark applied) stays
   until every step is done.
+- **Consent:** sign-up needs a ticked "I'm 18 or older and agree to the Terms and Privacy Policy"; the time is
+  stored (`terms_accepted_at`). Terms live at `/terms`; both legal pages name a grievance contact
+  (set `GRIEVANCE_EMAIL`; until then the pages say "reply to any email").
+- **Email confirmation:** new accounts get a "Confirm your email" link (signed, 7 days, tied to the address).
+  Until they click it, the Jobs page shows a banner with "Send a new link", and **daily emails are held back, not
+  lost**: the jobs stay unseen, and confirming sends the first shortlist straight away. Changing the login email
+  asks for confirmation again. Accounts from before 4 Dec 2026 count as confirmed.
 
 ### 6.3 Emails
 All emails share one design (`jobagent/templates/email/`) that matches the website: warm neutral background,
@@ -225,7 +232,7 @@ sentence and one button.
 | **Jobs** | Stats (to apply, fresh, applied, last search); search and filter by freshness or "Abroad"; **copy the referral message**, open the job, mark applied; run a search now or a preview |
 | **Applied** | Counts by status, filters, edit date, status and notes per application, add applications found elsewhere. Statuses: Applied, Referral requested, Interviewing, Offer, Rejected, Withdrawn. |
 | **Companies** | All companies with health dots and an International badge; search and filters; a button to **open each company's careers page**; **add a company** (optionally "based abroad"), verified before going live; pause, resume or remove |
-| **Settings** | Roles (any, up to 8), years of experience, tolerance, max job age, unknown-experience and abroad switches; daily email on/off, time and recipient; new-feature emails on/off; referral profile and template with live preview; search history |
+| **Settings** | Roles (any, up to 8) picked as chips from an autocomplete of ~360 common job titles (`config/roles.txt`), or typed freely; years of experience, tolerance, max job age, unknown-experience and abroad switches; daily email on/off, time and recipient; new-feature emails on/off; referral profile and template with live preview; search history |
 | **Account** | Name, login email (changing it needs the current password), password, "Send test email" |
 | **Admin** (admins) | The analytics dashboard (§6.5) |
 
@@ -254,6 +261,16 @@ Placeholders: `{referrer} {role} {company} {link} {job_id} {years} {name} {curre
 The default template also uses `{as_title}` and `{summary}`, which fill in only when the user gave a title or a
 one-line summary, so the message reads naturally either way:
 *"…I have 3 years of experience as a Software Engineer at Infosys, where I built payment APIs used by 2M people."*
+
+### 6.6a Waitlists: "Get Pro" and "Request referral"
+Neither feature exists yet. These buttons measure who would use them before we build them (see
+[monetization-and-growth.md](monetization-and-growth.md) §9):
+- A **Pro card** on Jobs ("coming soon", planned ₹299 for 30 days) with **Get Pro**.
+- A **Request referral** button on every job, which records the company.
+- Each tap adds a row to the `waitlist` table (once per person, feature and company) and a `waitlist_pro` /
+  `waitlist_referral` event. Nobody is charged or promised anything; the flash message says we'll email them at launch.
+- The admin page shows **"Would people pay? Waitlists"**: people on the Pro list (and % of accounts), people wanting
+  referral reviews, and the companies most requested, which is where to start the manual referral pilot.
 
 ### 6.7 Accounts and sharing
 - Anyone can sign up. The **first account is the admin**.
@@ -786,7 +803,7 @@ Both sites run in **private mode** (`PRIVATE_MODE=1`, set per site in `deploy/st
 
 | Principle | How it's applied |
 |---|---|
-| **Collect the minimum** | Email, optional name, job preferences. No phone, no CV, no location tracking |
+| **Collect the minimum** | Email, name, job preferences. No phone, no CV, no location tracking |
 | **No tracking cookies** | One sign-in cookie. Visitors are counted with a daily-rotating hash, so **visit statistics never store IP addresses**; bots excluded. The temporary web server log (7 days, see §9.6) does keep IPs, and the privacy page says so |
 | **Purpose limitation** | Data is used only to find and send jobs and to improve the product; never sold or shared |
 | **Retention limits** | Emailed reports deleted on send, previews after 7 days; history 90 days; analytics 30 days (timings) to 1 year |
@@ -897,6 +914,8 @@ Both sites run in **private mode** (`PRIVATE_MODE=1`, set per site in `deploy/st
 | 2 Dec 2026 | Feature announcements | New-feature emails written in `config/announcements.yaml`, previewed and sent from the admin page, once per user, with an opt-out in Settings |
 | 2 Dec 2026 | Fast website during searches | Search moved to its own low-priority process; rate limits no longer open Chromium; Workday detail requests cut 69%; one Chromium at a time; server keeps the website in RAM; containers reap exited Chromium processes (271 zombies found) |
 | 2 Dec 2026 | No job left behind | Workday reads every India job through its own filters (no caps, verified against a full crawl); saved detail pages; shared Workday pace; rate-limited companies retried, then rescued through one reused browser page; Oracle reads every page; India check knows states and more cities |
+| 4 Dec 2026 | Launch readiness + waitlists | Terms of Service, 18+ consent at sign-up, grievance contact, email confirmation before daily emails; "Get Pro" and "Request referral" waitlists with an admin card |
+| 4 Dec 2026 | Easier role picking | Name required at sign-up; onboarding role chips toggle off; Settings roles box is an autocomplete with chips |
 
 ---
 

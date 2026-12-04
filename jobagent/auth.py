@@ -113,3 +113,28 @@ def read_reset_token(token: str, get_user) -> dict | None:
     if not user or not hmac.compare_digest(data.get("pw", ""), password_stamp(user["password_hash"])):
         return None
     return user
+
+
+# ------------------------------------------------------------------ email verification links
+
+VERIFY_MAX_AGE = 7 * 24 * 3600  # a verification link works for a week
+verify_limiter = RateLimiter(limit=5, window=60 * 60)  # "resend" clicks per account
+
+
+def verify_token(user: dict) -> str:
+    """A signed token naming the user and the address it was sent to, so changing the email voids it."""
+    from itsdangerous import URLSafeTimedSerializer
+    return URLSafeTimedSerializer(session_secret(), salt="verify-email").dumps({"uid": user["id"], "email": user["email"]})
+
+
+def read_verify_token(token: str, get_user) -> dict | None:
+    """The user a valid, unexpired token belongs to, if their email is still the one it was sent to."""
+    from itsdangerous import BadSignature, URLSafeTimedSerializer
+    try:
+        data = URLSafeTimedSerializer(session_secret(), salt="verify-email").loads(token, max_age=VERIFY_MAX_AGE)
+    except (BadSignature, ValueError):
+        return None
+    user = get_user(data.get("uid"))
+    if not user or not hmac.compare_digest(data.get("email", ""), user["email"]):
+        return None
+    return user

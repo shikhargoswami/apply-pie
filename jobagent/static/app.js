@@ -112,12 +112,88 @@
 
   // Onboarding: quick-pick roles and the experience stepper.
   const rolesInput = document.getElementById("roles");
-  document.querySelectorAll("[data-add-role]").forEach((b) => b.addEventListener("click", () => {
-    const have = rolesInput.value.split(",").map((r) => r.trim()).filter(Boolean);
-    if (!have.some((r) => r.toLowerCase() === b.dataset.addRole.toLowerCase())) have.push(b.dataset.addRole);
-    rolesInput.value = have.join(", ");
-    b.classList.add("on");
+  // Each popular role is a toggle: tap to add it, tap again to remove it. Chips follow what's typed too.
+  const roleChips = document.querySelectorAll("[data-add-role]");
+  const typedRoles = () => rolesInput.value.split(",").map((r) => r.trim()).filter(Boolean);
+  const syncChips = () => {
+    const have = typedRoles().map((r) => r.toLowerCase());
+    roleChips.forEach((b) => {
+      const on = have.includes(b.dataset.addRole.toLowerCase());
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-pressed", on);
+      b.title = on ? "Tap to remove" : "Tap to add";
+      b.textContent = (on ? "✓ " : "+ ") + b.dataset.addRole;
+    });
+  };
+  roleChips.forEach((b) => b.addEventListener("click", () => {
+    const role = b.dataset.addRole.toLowerCase();
+    const have = typedRoles();
+    const kept = have.filter((r) => r.toLowerCase() !== role);
+    rolesInput.value = (kept.length < have.length ? kept : [...have, b.dataset.addRole]).join(", ");
+    syncChips();
   }));
+  if (rolesInput) rolesInput.addEventListener("input", syncChips);
+  // Role picker (Settings): the comma-separated roles box becomes chips plus an autocomplete box. The original
+  // input stays in the form, hidden, and still carries "A, B, C", so the server side is unchanged.
+  document.querySelectorAll("input[data-role-picker]").forEach((field) => {
+    const max = parseInt(field.dataset.max || "8", 10);
+    const options = [...document.getElementById(field.dataset.rolePicker).options].map((o) => o.value);
+    const box = document.createElement("div");
+    box.className = "tag-input";
+    const list = document.createElement("span");
+    list.className = "tag-list";
+    const entry = document.createElement("input");
+    entry.setAttribute("list", field.dataset.rolePicker);
+    entry.autocomplete = "off";
+    entry.id = field.id;  // the label now points at the box people type in
+    field.removeAttribute("id");
+    field.type = "hidden";
+    field.required = false;
+    field.after(box);
+    box.append(list, entry);
+    const roles = () => field.value.split(",").map((r) => r.trim()).filter(Boolean);
+    const render = () => {
+      list.replaceChildren(...roles().map((r) => {
+        const chip = document.createElement("span");
+        chip.className = "tag";
+        chip.textContent = r;
+        const x = document.createElement("button");
+        x.type = "button";
+        x.textContent = "×";
+        x.setAttribute("aria-label", "Remove " + r);
+        x.addEventListener("click", () => { field.value = roles().filter((o) => o !== r).join(", "); render(); entry.focus(); });
+        chip.append(x);
+        return chip;
+      }));
+      const n = roles().length;
+      entry.disabled = n >= max;
+      entry.required = n === 0;  // the form can't be saved with no roles
+      entry.placeholder = n >= max ? `That's the maximum of ${max} roles` : n ? "Add another role…" : "Start typing a role…";
+    };
+    const add = (text) => {
+      text.split(",").forEach((part) => {
+        const role = part.replace(/\s+/g, " ").trim().slice(0, 60);
+        const have = roles();
+        if (!role || have.length >= max || have.some((r) => r.toLowerCase() === role.toLowerCase())) return;
+        // Same role typed in another case: keep the suggestion's spelling.
+        field.value = [...have, options.find((o) => o.toLowerCase() === role.toLowerCase()) || role].join(", ");
+      });
+      entry.value = "";
+      render();
+    };
+    entry.addEventListener("keydown", (e) => {
+      if ((e.key === "Enter" || e.key === ",") && entry.value.trim()) { e.preventDefault(); add(entry.value); }
+      else if (e.key === ",") e.preventDefault();
+      else if (e.key === "Backspace" && !entry.value && roles().length) { field.value = roles().slice(0, -1).join(", "); render(); }
+    });
+    entry.addEventListener("input", (e) => {
+      // Picking a suggestion fires "input" without a typing inputType; pasted lists arrive with commas.
+      const picked = (!e.inputType || e.inputType === "insertReplacementText") && options.includes(entry.value);
+      if (picked || entry.value.includes(",")) add(entry.value);
+    });
+    entry.addEventListener("blur", () => { if (entry.value.trim()) add(entry.value); });
+    render();
+  });
   document.querySelectorAll("[data-step]").forEach((b) => b.addEventListener("click", () => {
     const input = b.parentElement.querySelector("input");
     input.value = Math.max(0, Math.min(40, (parseFloat(input.value) || 0) + parseFloat(b.dataset.step)));

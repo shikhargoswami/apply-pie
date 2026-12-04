@@ -22,10 +22,11 @@ from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
 from . import analytics, announcements, emails, fmt, housekeeping, store
-from .auth import (gate_limiter, hash_password, login_limiter, password_stamp, read_reset_token, reset_limiter,
-                   reset_token, session_secret, signup_open, verify_password)
-from .config import (APP_ENV, APP_NAME, APP_VERSION, POPULAR_ROLES, PREFETCH_MINUTES, REPORTS_DIR, SITE_URL, access_codes,
-                     private_mode)
+from .auth import (gate_limiter, hash_password, login_limiter, password_stamp, read_reset_token, read_verify_token,
+                   reset_limiter, reset_token, session_secret, signup_open, verify_limiter, verify_password,
+                   verify_token)
+from .config import (APP_ENV, APP_NAME, APP_VERSION, POPULAR_ROLES, PREFETCH_MINUTES, REPORTS_DIR, ROLE_SUGGESTIONS,
+                     SITE_URL, access_codes, private_mode)
 from .detect import careers_url, count_matching, describe, verify_company
 from .housekeeping import REPORT_DAYS
 from .mailer import send_report, mail_configured
@@ -38,6 +39,9 @@ HERE = Path(__file__).parent
 templates = Jinja2Templates(directory=str(HERE / "templates"))
 scheduler = BackgroundScheduler(timezone="Asia/Kolkata")
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+# Grievance contact shown on the public Terms and Privacy pages (IT Rules 2021 / DPDP Act). Never falls back to
+# the sending account, which may be someone's personal inbox; unset, the pages say "reply to any email".
+GRIEVANCE_EMAIL = os.environ.get("GRIEVANCE_EMAIL", "").strip()
 
 
 templates.env.filters["ago"] = fmt.ago
@@ -75,7 +79,8 @@ app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 
 # ---------------------------------------------------------------- private beta gate
 # Registered before SessionMiddleware so it runs inside it and can read the session.
-GATE_OPEN = {"/gate", "/login", "/logout", "/forgot", "/reset", "/privacy", "/healthz", "/robots.txt", "/favicon.ico"}
+GATE_OPEN = {"/gate", "/login", "/logout", "/forgot", "/reset", "/privacy", "/terms", "/verify", "/healthz",
+             "/robots.txt", "/favicon.ico"}
 GATE_STATIC = {"/static/app.css", "/static/app.js", "/static/theme.js", "/static/logo.svg",
                "/static/logo-email.png"}  # emails show the logo to people who aren't signed in
 
@@ -336,7 +341,13 @@ def gate_enter(request: Request, code: str = Form(""), next: str = Form("/")):
 @app.get("/privacy")
 def privacy_page(request: Request):
     uid = request.session.get("uid")
-    return render(request, "privacy.html", store.get_user(uid) if uid else None)
+    return render(request, "privacy.html", store.get_user(uid) if uid else None, grievance=GRIEVANCE_EMAIL)
+
+
+@app.get("/terms")
+def terms_page(request: Request):
+    uid = request.session.get("uid")
+    return render(request, "terms.html", store.get_user(uid) if uid else None, grievance=GRIEVANCE_EMAIL)
 
 
 @app.get("/signup")
@@ -361,23 +372,82 @@ def _clean_roles(text: str) -> list[str]:
 
 @app.post("/signup")
 def signup(request: Request, name: str = Form(""), email: str = Form(...), password: str = Form(...),
-           confirm: str = Form(""), role: str = Form("")):
+           confirm: str = Form(""), role: str = Form(""), agree: bool = Form(False)):
     email = email.strip().lower()
     if not signup_open(store.user_count()):
         return back("/login")
-    error = (None if EMAIL_RE.match(email) else "Enter a valid email.") \
+    name = " ".join(name.split())[:80]
+    error = (None if name else "Enter your name.") \
+        or (None if EMAIL_RE.match(email) else "Enter a valid email.") \
         or (None if len(password) >= 8 else "Use at least 8 characters for your password.") \
         or (None if not confirm or password == confirm else "Passwords don't match.") \
-        or ("There's already an account with this email. Log in instead?" if store.get_user_by_email(email) else None)
+        or ("There's already an account with this email. Log in instead?" if store.get_user_by_email(email) else None) \
+        or (None if agree else "Please confirm you're 18 or older and agree to the Terms and Privacy Policy.")
     if error:
         flash(request, error, "error")
         return back("/signup" + (f"?role={quote(role)}" if role else ""))
-    uid = store.create_user(email, hash_password(password), name.strip())
+    uid = store.create_user(email, hash_password(password), name)
+    updates = {"terms_accepted_at": store.now_iso()}
     if role:
-        store.save_user_settings(uid, {"roles": _clean_roles(role)})
+        updates["roles"] = _clean_roles(role)
+    if mail_configured():  # without email there's nothing to verify (or send)
+        updates["email_verified"] = False
+    store.save_user_settings(uid, updates)
+    user = store.get_user(uid)
+    if not updates.get("email_verified", True):
+        _send_verification(user)
     analytics.event(request, "signup", uid, meta=role[:60] or None)
-    _start_session(request, store.get_user(uid))
+    _start_session(request, user)
     return back("/welcome")
+
+
+# ---------------------------------------------------------------- email verification
+
+def _send_verification(user: dict) -> None:
+    link = f"{SITE_URL}/verify?token={verify_token(user)}"
+    try:
+        body_html, body_text = emails.notice(
+            "Confirm your email",
+            "Tap the button to confirm this is your email address. We only send your daily job shortlist after "
+            "you confirm. The link works for 7 days. If you didn't create an Apply Pie account, ignore this email.",
+            eyebrow="Account", cta_label="Confirm my email", cta_url=link)
+        send_report(user["email"], "Confirm your email for Apply Pie", body_html, None, body_text)
+    except Exception as e:
+        log.warning("verification email failed: %s", e)
+
+
+@app.get("/verify")
+def verify_email(request: Request, token: str = ""):
+    user = read_verify_token(token, store.get_user)
+    if not user:
+        flash(request, "That confirmation link is invalid or expired. Log in and send a new one from the Jobs page.",
+              "error")
+        return back("/jobs" if request.session.get("uid") else "/login")
+    s = store.user_settings(user)
+    if not s["email_verified"]:
+        store.save_user_settings(user["id"], {"email_verified": True})
+        analytics.event(request, "email_verified", user["id"])
+        if s["onboarded"] and not analytics.user_did(user["id"], "first_email"):
+            # Their first shortlist was held back until now: send it (it reuses a recent search when it can).
+            threading.Thread(target=run, kwargs={"user_ids": [user["id"]], "send_email": True, "wait": True},
+                             daemon=True).start()
+    flash(request, "Email confirmed. Your shortlist will arrive in your inbox.")
+    response = back("/jobs" if request.session.get("uid") == user["id"] else "/login")
+    response.headers["Referrer-Policy"] = "no-referrer"
+    return response
+
+
+@app.post("/verify/resend")
+def verify_resend(request: Request, user=Depends(current_user)):
+    if store.user_settings(user)["email_verified"]:
+        return back("/jobs")
+    if verify_limiter.blocked(str(user["id"])):
+        flash(request, "We've sent several links already. Check your spam folder, or try again in an hour.", "error")
+        return back("/jobs")
+    verify_limiter.fail(str(user["id"]))
+    _send_verification(user)
+    flash(request, f"Sent a new confirmation link to {user['email']}.")
+    return back("/jobs")
 
 
 # ---------------------------------------------------------------- onboarding
@@ -491,7 +561,9 @@ def jobs_page(request: Request, user=Depends(current_user)):
         ("Copy a referral message for a job", analytics.user_did(user["id"], "copy_referral")),
         ("Mark a job as applied", bool(applied)),
     ]
+    waitlist = store.user_waitlist(user["id"])
     return render(request, "jobs.html", user, jobs=jobs, runs=runs, fresh=sum(j["p"] == "P1" for j in jobs),
+                  on_pro_list=("pro", "") in waitlist, referral_asked={c for f, c in waitlist if f == "referral"},
                   applied_count=len(applied), checklist=None if all(d for _, d in checklist) else checklist,
                   welcome=request.query_params.get("welcome") == "1")
 
@@ -502,6 +574,19 @@ def mark_applied(job_id: int, request: Request, applied: bool = Form(True), user
     analytics.event(request, "applied" if applied else "unapplied", user["id"])
     flash(request, "Moved to Applied." if applied else "Moved back to Jobs.")
     return back("/applied" if not applied else "/jobs")
+
+
+@app.post("/waitlist")
+def waitlist_join(request: Request, feature: str = Form(...), company: str = Form(""), user=Depends(current_user)):
+    """"Get Pro" and "Request a referral" before they exist: measures who would use them, and who to tell first."""
+    company = " ".join(company.split())[:80] if feature == "referral" else ""
+    if feature not in store.WAITLIST_FEATURES or (feature == "referral" and not company):
+        raise HTTPException(400)
+    if store.join_waitlist(user["id"], feature, company):
+        analytics.event(request, f"waitlist_{feature}", user["id"], meta=company or None)
+    flash(request, "You're on the Pro waitlist. We'll email you first when it launches." if feature == "pro" else
+          f"Noted: you want a referral review at {company}. We'll email you when referral reviews launch there.")
+    return back("/jobs")
 
 
 @app.post("/run")
@@ -695,7 +780,7 @@ def companies_delete(cid: int, request: Request, user=Depends(current_user)):
 
 @app.get("/settings")
 def settings_page(request: Request, user=Depends(current_user)):
-    return render(request, "settings.html", user, runs=store.recent_runs(user["id"]))
+    return render(request, "settings.html", user, runs=store.recent_runs(user["id"]), role_options=ROLE_SUGGESTIONS)
 
 
 @app.post("/settings")
@@ -742,7 +827,12 @@ def account_update(request: Request, name: str = Form(""), email: str = Form(...
         flash(request, "Enter your current password to change your login email.", "error")
     else:
         store.update_user(user["id"], name=name.strip(), email=email)
-        flash(request, "Account updated.")
+        if email != user["email"] and mail_configured():
+            store.save_user_settings(user["id"], {"email_verified": False})
+            _send_verification(store.get_user(user["id"]))
+            flash(request, f"Account updated. We sent a confirmation link to {email}; emails resume once you confirm.")
+        else:
+            flash(request, "Account updated.")
     return back("/account")
 
 
@@ -842,6 +932,7 @@ def admin_page(request: Request, days: int = 30, user=Depends(admin_user)):
         todo, done = announcements.audience(a["id"])
         news.append({**a, "todo": len(todo), "done": done})
     return render(request, "admin.html", user, m=m, chart_data=analytics.chart_json(m), announcements=news,
+                  waitlist=store.waitlist_summary(),
                   sending=announcements.is_sending())
 
 

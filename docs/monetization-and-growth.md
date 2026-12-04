@@ -268,9 +268,10 @@ flowchart LR
 
 ## 9. Next 90 days
 
-1. **Make it launchable:** Terms of Service, consent and 18+ confirmation at sign-up, a grievance contact, email verification.
-2. **Measure intent:** add "Get Pro" and "Request a referral" buttons on the Jobs page that open a waitlist
-   (log clicks as events, shown on the admin dashboard).
+1. ✅ **Make it launchable** (built 4 Dec 2026): Terms of Service, consent and 18+ confirmation at sign-up, a grievance
+   contact, email verification. Still to do: a lawyer's review of the Terms.
+2. ✅ **Measure intent** (built 4 Dec 2026): "Get Pro" and "Request referral" buttons on the Jobs page join a waitlist;
+   the admin dashboard shows the counts and the most-requested companies.
 3. **Sell by hand:** offer a ₹299 30-day pass by UPI link to active beta users; deliver instant alerts manually
    or by a simple WhatsApp script for 20 people.
 4. **Referral pilot by hand:** recruit 20 referrers from friends' companies; run 50 paid reviews over WhatsApp +
