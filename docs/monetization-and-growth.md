@@ -16,9 +16,9 @@ decisions. Market prices come from public sources listed at the end.
 
 | | Today (Dec 2026) |
 |---|---|
-| **Product** | Daily email + website with *new* jobs matching the user's roles and experience, from the official careers pages of 221 companies (India + abroad with relocation). Each job has a ready-to-send referral message; an Applied tracker; a cookie-free admin dashboard. |
+| **Product** | Daily email + website with *new* jobs matching the user's roles and experience, from the official careers pages of 221 companies (India + abroad with relocation). Each job has a ready-to-send referral message; an Applied tracker; a cookie-free admin dashboard. Launch-ready basics are in (Terms, 18+ consent, grievance contact, confirmed emails), and "Get Pro" / "Request referral" waitlists measure intent before we build. |
 | **Edge** | Jobs come from the company's own site, often within hours of posting, before they spread to job boards. Any role, not only tech. "Abroad only if relocation is offered", which no mainstream board filters for. |
-| **Stage** | Private beta, a handful of users. **Retention and willingness to pay are unproven.** |
+| **Stage** | Private beta, 6 accounts (4 Dec 2026); waitlists went live on 4 Dec with 0 sign-ups so far. **Retention and willingness to pay are unproven.** |
 | **Cost** | About ₹0/month (Oracle Always Free server, SMTP email). |
 | **Measured already** | Sign-up funnel, activation, job opened / referral copied / marked applied per user (the North Star), roles visitors ask for. |
 
@@ -243,10 +243,10 @@ flowchart LR
 | Area | Today | Needed |
 |---|---|---|
 | Email | SMTP account | Transactional email provider with a sending domain (SPF/DKIM); WhatsApp Business API for alerts |
-| Searching | One crawl every ~2 hours on a 1 GB free server | Separate search workers; more frequent crawls only for Pro-followed companies; larger server; per-site rate limits |
+| Searching | One search per delivery hour (reused within 2 hours) on a 1 GB free server. Reading every matching Workday job made searches thorough but slower; on days Workday rate-limits the server, emails can be hours late. Moving to a free 2-core / 12 GB Ampere server once Oracle has capacity | Separate search workers; more frequent crawls only for Pro-followed companies; larger server; per-site rate limits |
 | Data | SQLite, one process | PostgreSQL once there are several app processes or workers |
 | Payments | None | Razorpay or Cashfree (UPI), invoices with GST, refunds, payouts to referrers |
-| Trust & safety | Basic security, private beta | Email verification, work-email verification for referrers, chat moderation, reporting, audit log |
+| Trust & safety | Basic security, private beta, Terms + 18+ consent, confirmed emails | Work-email verification for referrers, chat moderation, reporting, audit log |
 | Sources | Official feeds + 4 browser-read sites | Prefer official job-board feeds; drop or license sites whose terms forbid automated access |
 
 ---
@@ -281,6 +281,75 @@ flowchart LR
 7. **Prepare the pre-seed story:** the problem (being late and having no referral), the engine (fresh official
    jobs for any role), the network (referrers), the evidence (retention, paid passes, review outcomes), the path
    to employer revenue.
+
+---
+
+## 10. Roadmap: Now / Next / Later
+
+*Updated 4 December 2026. Owners: **Founder** (decisions, outreach, legal, anything sent to users) and **Build**
+(engineering). Status labels: **Done**, **On Track**, **At Risk**, **Blocked**, **Not Started**.*
+
+### Status overview
+**10 items shipped** from 2 to 4 December; **2 in progress**, 1 of them blocked by Oracle's capacity; **1 at risk**
+(on-time emails); everything else not started. One person's capacity is the main constraint, so Now holds only
+what protects retention (our gating metric) and what makes launch possible.
+
+### Now (December 2026): reliable daily email, launch basics
+| Item | What and why | Status | Owner | Depends on |
+|---|---|---|---|---|
+| **On-time emails (delivery cut-off)** | At the email hour, send what the search has found; unfinished companies are checked in the next search (jobs stay eligible for 30 days, so nothing is lost, only delayed). Emails were 1–4 hours late on 2–3 Dec. | **At Risk**: not started, awaiting go-ahead | Founder decides, Build ships | Decision on the trade-off |
+| **Bigger free server** | Oracle Ampere A1, 2 cores / 12 GB (this account's limit) instead of 1 GB: room for parallel browser tabs, faster searches, no swap. | **Blocked**: Oracle "out of capacity"; automatic retry running since 4 Dec | Build; Founder switches DNS | Oracle capacity (option: Pay As You Go upgrade, still ₹0 within free limits) |
+| **Fewer Workday requests** | Stop reading a company's results after 3 pages in a row with no matching title (Workday ranks matches first). Must be verified against full reads before shipping, given the no-lost-jobs rule. | **Not Started**: awaiting go-ahead | Build | Verification against full reads |
+| **Send the 3 feature emails** | Every matching Workday job; role picker; Pro / referral waitlists. Written, previewable on `/admin`. | **Not Started** | Founder | None |
+| **Legal follow-ups** | Lawyer review of the Terms; choose the public grievance address (`GRIEVANCE_EMAIL`). | **Not Started** | Founder | A lawyer |
+| **Read the waitlists** | Pro and referral waitlists live since 4 Dec (0 of 6 accounts so far); the admin card shows which companies people want referrals at. | **On Track**: measuring | Founder | More users (public launch) |
+
+### Next (January to March 2027): prove people come back and pay
+| Item | What and why | Status | Owner | Depends on |
+|---|---|---|---|---|
+| **Share role searches across hours** | Search each role once and reuse it for other users within a window (3 hours suggested). Saves Workday requests as users grow. | **Not Started**: window to be chosen | Build | Founder picks the window |
+| **Public launch** | Turn off private mode when week-4 retention is ≥ 25% for two cohorts. | **Not Started** | Founder | On-time emails; lawyer-reviewed Terms |
+| **Sell by hand** | ₹299 30-day pass by UPI link; WhatsApp alerts for 20 people by script. | **Not Started** | Founder | Waitlist signal; public launch |
+| **Referral pilot by hand** | 20 referrers, 50 paid reviews over WhatsApp + Google Meet; start with the companies the waitlist asks for most. | **Not Started** | Founder | Waitlist companies |
+| **Institution conversations** | One college placement cell, one bootcamp. | **Not Started** | Founder | None |
+
+### Later (from April 2027): build what was proven by hand
+| Item | What and why | Depends on |
+|---|---|---|
+| **Apply Pie Pro** | Payments (UPI), instant alerts, AI-tailored resume points and referral notes, abroad filters, weekly report. | 30+ passes sold by hand |
+| **Referral marketplace v1** | Verified referrers, payment held until the review is done, chat, ratings, refunds. | 50 manual reviews with ≥ 80% completion; legal review |
+| **Employer side** | Sponsored jobs, opt-in candidate pool, success fees. | Thousands of weekly active seekers |
+| **Institutions plan** | Seats with a cohort dashboard. | Institution conversations |
+| **Abroad track** | Country and visa filters, partner offers. | Legal check (Emigration Act) |
+| **Scale the platform** | Separate search workers, PostgreSQL, a transactional email provider. | Growth beyond one server |
+
+### Risks and dependencies
+- **Workday's per-server rate limit** is the biggest risk to the daily promise. A bigger server doesn't lift it.
+  Mitigations: saved job details (done), the cut-off, fewer requests, shared role searches. We won't spread
+  requests across other IP addresses to get around the limit.
+- **Oracle capacity** blocks the server move. The retry can take days; upgrading to Pay As You Go usually helps
+  and stays free within the limits, with a $1 budget alert.
+- **Six accounts is too small a sample.** Waitlist and retention numbers mean little until the public launch,
+  which itself waits on on-time emails and a reviewed Terms.
+- **Legal:** the Terms are an unreviewed draft. Paid referrals touch employers' referral policies and the
+  DPDP Act; overseas jobs touch the Emigration Act.
+
+### Changes in this update (4 Dec 2026)
+- **Done:**
+  - Launch readiness: Terms, 18+ consent, grievance section, email confirmation.
+  - Pro and referral waitlists, with an admin card.
+  - Every matching Workday job is now read (no 200-result cap), with saved job details and a browser rescue
+    for rate-limited companies.
+  - Oracle reads every page.
+  - What's new sliding cards on each tab, and announcement emails written for every customer-facing feature.
+  - Role picker with 360+ suggestions; role chips that toggle off; name required at sign-up.
+  - Pop-ups for calls to action.
+  - Admin shows each user's email time and search status.
+  - Browser-only sites run alongside the rest of the search.
+  - Thoughtworks moved to its new job board; Cursor paused (no open roles).
+- **Added:** delivery cut-off, server move, fewer Workday requests, shared role searches, legal follow-ups.
+- **Reprioritized:** reliable emails moved **ahead of selling by hand**. Late emails on 2–3 Dec showed the daily
+  promise can break, and retention is the gate for everything after it.
 
 ---
 
