@@ -21,7 +21,7 @@ Every number here is real and comes from the project's own data, logs or tests (
 ## 1. Ground rules
 
 ### 1.1 Be precise about scale
-Apply Pie is a **live product in private beta with a handful of users** (friends and early testers), at
+Apply Pie is a **live product in private beta with 6 accounts** (friends and early testers, Dec 2026), at
 [applypie.in](https://applypie.in). Don't claim user growth or revenue that doesn't exist. The strength of this
 project is **end-to-end ownership, product judgement and data-driven debugging on a real system**, not scale.
 
@@ -44,7 +44,7 @@ code. It's how product people increasingly ship, and hiding it is a risk if they
 | New companies with matching jobs on first full fetch | **93 of 103**, 851 jobs, 0 errors | test fetch, 30 Nov |
 | Visitor metric before / after cleaning | **101 → 14** visitor-days (87 never passed the access-code page, 19 were scanners) | events table, 26 Nov |
 | Email lateness before the fix | **3–17 minutes** late | production logs, 29–30 Nov |
-| Full search duration | **4–17 minutes** (measured) | `fetch` events |
+| Full search duration | **4–17 min** (Nov, 118 companies); usually 15–45 min at 221; up to **~2.5 h** on Workday's bad days after the no-cap change | `fetch` events, logs |
 | Page load during searches before the fix | up to **12 s** (typical page < 150 ms) | request timings |
 | CPU taken by the host on the free VM under load | **60–78%** (`st` in `vmstat`) | server, 2 Dec |
 | Workday rate limits that each launched Chromium | ~**70 in 30 hours** | production logs |
@@ -53,7 +53,12 @@ code. It's how product people increasingly ship, and hiding it is a risk if they
 | Page times during a search, before → after the fix | median **1.6 s → 1.2 s**, slowest 5% **20 s → 6 s**, worst **40 s → 7.8 s**; browser launches on rate limits **~70/day → 0** | request timings, 2 Dec |
 | Code audit findings fixed | **12** (4 must-fix) | audit, 30 Nov |
 | Careers-page links verified | **221**: 215 open, 4 block scripts but work in browsers, 2 dead → fixed | link check, 2 Dec |
-| Automated tests | **140**, run before every deploy and in CI | `make check` |
+| Lossless Workday search, verified | Every India job read, no caps: **PayPal 9/9, Nike 25/25** vs a full crawl | brute-force comparison, 2 Dec |
+| Email lateness after it, on Workday's bad days | **1–4 hours** late (one search took ~2.5 h; Accenture alone 890 matches, 37 min) | production logs, 2–3 Dec |
+| Searches marked "partial" | **22 of 22** since 28 Nov, from 2 dead job boards (Thoughtworks moved, Cursor closed); fixed 4 Dec | runs table |
+| Browser-only sites, overlapped with the rest of the search | 4 sites took **36 min** on dev; free memory never below **224 MB** | dev measurement, 4 Dec |
+| Waitlist (fake-door) sign-ups | **0 of 6** accounts, first day (4 Dec) | admin dashboard |
+| Automated tests | **167**, run before every deploy and in CI | `make check` |
 | Running cost | **₹0 / month** (Oracle Always Free + SMTP) | — |
 | Releases | dev → prod with tagged releases, DB backup, health check and automatic rollback | `deploy/deploy.sh` |
 
@@ -67,7 +72,9 @@ code. It's how product people increasingly ship, and hiding it is a risk if they
 | 25 Nov | International jobs (relocation-only rule), admin analytics dashboard, private beta + security, any-role onboarding with instant first search |
 | 26 Nov | Fixed inflated visitor numbers; search-engine and access-log fixes |
 | 30 Nov | +103 companies (221); emails exactly on the hour; 12-finding code audit; per-person search status |
-| 2 Dec | Careers-page links; feature-announcement emails; fixed site slowness during searches |
+| 2 Dec | Careers-page links; feature-announcement emails; fixed site slowness during searches; lossless Workday search (no lost jobs) |
+| 2–3 Dec | Emails 1–4 hours late on Workday's bad days; browser rescue made faster and sturdier |
+| 4 Dec | Launch basics (Terms, 18+ consent, email confirmation); Pro and referral waitlists; What's new cards; role picker; pop-ups for calls to action; admin search status; Now / Next / Later roadmap |
 
 ---
 
@@ -96,7 +103,7 @@ metrics and running a real system under constraints.
 3. **How I ran it:** data first. I caught an inflated visitor metric (101 → 14), fixed 3–17-minute-late emails,
    screened 744 companies to add 103 verified ones, and traced site slowness to its real cause on a 1 GB server.
 
-**Proof:** 221 companies, 140 automated tests, tagged releases with automatic rollback, ₹0 running cost. Next:
+**Proof:** 221 companies, 167 automated tests, tagged releases with automatic rollback, ₹0 running cost. Next:
 validating willingness to pay with a referral marketplace pilot.
 
 ---
@@ -106,9 +113,9 @@ validating willingness to pay with a referral marketplace pilot.
 | Area | What I did |
 |---|---|
 | **Discovery & strategy** | Defined the problem (late discovery, no referral path), the user (job seekers in India, any role), the edge (official sources, freshness, relocation-only abroad), a monetisation plan (`docs/monetization-and-growth.md`), and a legal-risk review (scraping terms, DPDP Act, Emigration Act) |
-| **Product & UX** | Two-step onboarding with instant first search; Jobs / Applied / Companies / Settings tabs; referral messages with an editable template; on-the-hour delivery; per-person search status; careers-page links; "What's new" cards and feature emails |
+| **Product & UX** | Two-step onboarding with instant first search; Jobs / Applied / Companies / Settings tabs; referral messages with an editable template; on-the-hour delivery; per-person search status; careers-page links; sliding "What's new" cards and feature emails; role picker with 360+ suggestions; pop-ups for calls to action; launch basics (Terms, 18+ consent, email confirmation); fake-door waitlists for Pro and referrals |
 | **Data & analytics** | North Star (weekly job actions per active user), sign-up funnel, activation, retention, demand signal (roles visitors type); cookie-free visitor counting; fixed metric quality (scanners, access-code page) |
-| **Engineering & quality** | Adapters for 8 job-board systems; matching rules (title, experience ±6 months, India location, relocation language); 140 tests; dev/prod; CI; deploy gates, backups, rollback; 12-finding audit |
+| **Engineering & quality** | Adapters for 8 job-board systems; matching rules (title, experience ±6 months, India location, relocation language); 167 tests; dev/prod; CI; deploy gates, backups, rollback; 12-finding audit |
 | **Operations & reliability** | Server on Oracle Always Free; HTTPS; housekeeping; performance diagnosis and fixes; monitoring through the admin dashboard and logs |
 | **Security & privacy** | Hashed passwords, rate limits, CSRF and security headers, private beta gate, reset links, export/delete my data, protection against fetching internal addresses (SSRF), minimal data collection |
 
@@ -139,7 +146,8 @@ Short STAR-L versions. Pick 3–4 to know cold; they answer most behavioural que
   the dashboard metric, which had been timing only the email step, to time the search against its 45-minute budget.
 - **R:** Emails go out on the hour; 6 new tests cover the edge cases. Trade-off accepted: a job posted in the last
   45 minutes arrives the next day.
-- **L:** A product promise ("at 7 PM") is a requirement; measure it, don't assume it.
+- **L:** A product promise ("at 7 PM") is a requirement; measure it, don't assume it. (It came back on 2–3 Dec
+  when completeness and timeliness collided; see §4.10.)
 
 ### 4.3 The site got slow with 3–4 users (root cause, hypothesis rejected) ★
 - **S:** With 3–4 people online, pages took **up to 12 s** (normally < 150 ms).
@@ -213,7 +221,48 @@ Short STAR-L versions. Pick 3–4 to know cold; they answer most behavioural que
 - **A:** Built new-feature emails (what's new, how to use it, why it helps) sent once per user with an opt-out,
   plus an in-app "What's new" card on the relevant tab. First one: careers-page links, after verifying all 221
   links (2 dead ones fixed with overrides).
-- **L:** A feature users don't notice doesn't exist; adoption needs a channel.
+- **L:** A feature users don't notice doesn't exist; adoption needs a channel. Rule since 4 Dec: every
+  customer-facing feature ships with its announcement (a What's new card on its tab plus an email ready to send).
+
+### 4.10 "Don't lose a single job" vs "email on the hour" (conflicting requirements) ★
+- **S:** After a speed fix, I asked whether it had traded away jobs. It had: big Workday sites were capped at 200
+  results per role, and some companies dropped out when rate-limited. My rule became **no lost jobs**.
+- **T:** Read every matching job without breaking the "email at your hour" promise.
+- **A:**
+  1. Used Workday's own India filter and read every page, with no caps. Verified it against a full crawl
+     (PayPal 9/9, Nike 25/25).
+  2. Added one shared pace for all Workday sites (Workday limits per server address), a retry after a pause, and
+     a last-resort browser rescue. Saved job details for 30 days. Made Oracle read every page.
+  3. When emails then ran **1–4 hours late** on 2–3 Dec (Accenture alone had 890 matches), I read the logs per
+     company: each refused request was opening a fresh browser. I changed it to one reused page per company and
+     added retries for self-redirecting pages and in-browser refusals.
+  4. I also owned a mistake: my own tests from the production server had worn down Workday's patience that day.
+- **R:** Nothing is capped any more, and "partial" searches dropped to their real causes. Timeliness is still at
+  risk on Workday's bad days, so the next roadmap item is an explicit trade-off: a **cut-off** that sends on time
+  and checks unfinished companies in the next search. Jobs stay eligible for 30 days, so that means delayed, not lost.
+- **L:** Two good requirements can conflict. Make the trade-off explicit ("delay, never lose") instead of letting the
+  system choose silently. Don't run load tests against a partner's rate limit from your production address.
+
+### 4.11 Measuring willingness to pay before building (fake doors + launch basics)
+- **S:** The revenue plan bets on Pro (₹299 / 30 days) and paid referral reviews, but there is no evidence anyone
+  would pay.
+- **T:** Get a signal cheaply, honestly, and legally ready for a public launch.
+- **A:** Shipped "Get Pro" and "Request referral" buttons that open a pop-up saying clearly it's *coming soon*, free
+  and non-binding, then record the person and the company. The admin page shows the counts and the companies
+  people want referrals at, which is where the hand-run referral pilot should start. Shipped launch basics first:
+  Terms, 18+ consent, a grievance contact, email confirmation.
+- **R:** Live since 4 Dec: **0 of 6** accounts so far. A sample of 6 can't answer the question, so the decision
+  waits for the public launch. I wrote that threshold into the roadmap rather than reading tea leaves.
+- **L:** A fake door is only ethical if it's labelled as "coming soon" and costs the user nothing. Decide in advance
+  how much data the decision needs.
+
+### 4.12 Every search said "partial" (a status that stopped meaning anything)
+- **S:** The Jobs page showed "partial" for almost every search.
+- **A:** Counted errors per company across all 22 runs since 28 Nov. Two companies failed every time: Thoughtworks
+  had moved job boards, and Cursor had closed its board ("No open positions"). Before switching Thoughtworks, I
+  checked that the new board listed exactly the jobs on its own site (38 = 38).
+- **R:** Thoughtworks fixed, Cursor paused with the reason shown; "partial" now flags a real problem again.
+- **L:** A warning that is always on is noise. Fix the chronic cause so the signal means something.
 
 ---
 
@@ -233,10 +282,16 @@ Short STAR-L versions. Pick 3–4 to know cold; they answer most behavioural que
 | E10 | Do all careers links work? | Requested all 221 links | 215 OK, 4 bot-blocked, 2 dead | Override 2 |
 | E11 | Did the performance fix work in production? | Server-side page times during a search, before vs after the release | Slowest 5%: 20 s → 6 s; worst 40 s → 7.8 s; 0 browser launches; admin page still 4–8 s; search 31 min | Cache the admin dashboard; bigger VM |
 | E12 | Do access logs leak secrets? | Sent a request with a fake reset token and cookie, inspected the log line | Token and cookie stripped | Keep log 7 days only |
-| — | Correctness | 140 automated tests (matching, adapters with canned replies, security, scheduling, announcements), CI on every push, tests gate every deploy | — | — |
+| E13 | Does reading every Workday job miss anything? | Workday's India filter vs a full crawl of every result | PayPal 9/9, Nike 25/25 | Ship lossless search |
+| E14 | Why is every search "partial"? | Errors per company across 22 runs | 2 dead boards caused all of them | Move Thoughtworks, pause Cursor |
+| E15 | Is the "new" Thoughtworks board really theirs? | Compare its jobs with Thoughtworks' own careers API | 38 = 38 | Switch |
+| E16 | Do browser-only sites overlap safely? | Dev search with the 4 sites + API companies, timing and free memory every 10 s | Overlap confirmed; 36 min; min free 224 MB | Ship |
+| E17 | Would people pay? (fake door) | "Get Pro" / "Request referral" waitlists, labelled "coming soon" | 0 of 6 on day 1 (running) | Decide after public launch |
+| — | Correctness | 167 automated tests (matching, adapters with canned replies, security, scheduling, announcements), CI on every push, tests gate every deploy | — | — |
 
-**Planned, not yet run (say so):** fake-door "Get Pro" button to measure intent; a hand-run referral-review pilot
-(20 referrers, 50 paid reviews); landing-page A/B test once traffic allows.
+**Planned, not yet run (say so):** a hand-run referral-review pilot (20 referrers, 50 paid reviews); verifying a
+"stop after 3 pages with no match" rule for Workday against full reads before shipping it; landing-page A/B test
+once traffic allows.
 
 ---
 
@@ -377,7 +432,7 @@ JavaScript-only sites. Result: in production, one failing source of 118 checked 
 steal, swap and rate limits; the fix targeted memory and request volume.
 
 **Q19. How did you ensure quality?**
-- 140 automated tests; adapters tested with saved replies (no network); security tests (CSRF, rate limits,
+- 167 automated tests; adapters tested with saved replies (no network); security tests (CSRF, rate limits,
   access); scheduling tests with simulated clocks.
 - Every deploy: lint + tests on the exact commit, DB backup, health check that the new version is live, automatic
   rollback.
@@ -495,6 +550,7 @@ outcomes with data. That's the job I want.
   with a referral message.
 - **Three stories:** 101 → 14 visitors (data quality); 3–17 min late → on the hour (promise as requirement);
   12 s pages → root cause was memory and rate limits, not code (hypothesis tested and rejected).
-- **Three numbers:** 744 screened → 103 added, 93 with matches; 69% fewer requests; 140 tests.
-- **Be honest:** private beta, a handful of users; built with an AI coding assistant, decisions and validation are
+  Backup: "no lost jobs" vs "on the hour", conflicting requirements made explicit (§4.10).
+- **Three numbers:** 744 screened → 103 added, 93 with matches; 69% fewer requests; 167 tests.
+- **Be honest:** private beta, 6 accounts, 0 waitlist sign-ups so far; emails were hours late on 2–3 Dec; built with an AI coding assistant, decisions and validation are
   mine; willingness to pay not yet tested.

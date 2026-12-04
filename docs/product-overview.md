@@ -229,12 +229,12 @@ sentence and one button.
 
 | Tab | What users can do |
 |---|---|
-| **Jobs** | Stats (to apply, fresh, applied, last search); search and filter by freshness or "Abroad"; **copy the referral message**, open the job, mark applied; run a search now or a preview |
+| **Jobs** | What's new card; stats (to apply, fresh, applied, last search); search and filter by freshness or "Abroad"; **copy the referral message**, open the job, mark applied; **Request referral** (waitlist); Pro card (waitlist); run a search now (needs a confirmed email) or a preview |
 | **Applied** | Counts by status, filters, edit date, status and notes per application, add applications found elsewhere. Statuses: Applied, Referral requested, Interviewing, Offer, Rejected, Withdrawn. |
-| **Companies** | All companies with health dots and an International badge; search and filters; a button to **open each company's careers page**; **add a company** (optionally "based abroad"), verified before going live; pause, resume or remove |
+| **Companies** | What's new card; all companies with health dots and an International badge; search and filters; a button to **open each company's careers page**; **add a company** (optionally "based abroad"), verified before going live; pause, resume or remove |
 | **Settings** | Roles (any, up to 8) picked as chips from an autocomplete of ~360 common job titles (`config/roles.txt`), or typed freely; years of experience, tolerance, max job age, unknown-experience and abroad switches; daily email on/off, time and recipient; new-feature emails on/off; referral profile and template with live preview; search history |
 | **Account** | Name, login email (changing it needs the current password), password, "Send test email" |
-| **Admin** (admins) | The analytics dashboard (§6.5) |
+| **Admin** (admins) | The analytics dashboard (§6.5), announcements, waitlists, users with email time and search status |
 
 ### 6.5 Admin dashboard (`/admin`, admins only)
 One page for running the business, with a 7 / 30 / 90-day range. Every headline number is compared with the
@@ -300,8 +300,11 @@ flowchart LR
     H -- no --> J[Keep them for the next run]
 ```
 
-**On time, every time.** A full search of every company takes 15–30 minutes, so it starts **45 minutes before**
-the hour and the emails go out **on the hour**. If the server restarted in between, or a user changed their roles
+**On time, usually.** A search of every company usually takes 15–45 minutes, so it starts **45 minutes before**
+the hour and the emails go out **on the hour**. Since every matching Workday job is read (2 Dec), a day when Workday
+rate-limits the server can stretch a search to 1–2.5 hours: the email then waits up to an hour for it, then searches
+again, and goes out late but complete (2–3 Dec: 1–4 hours late). A **cut-off** that sends on time with whatever has
+been found is the top item on the [roadmap](monetization-and-growth.md#10-roadmap-now--next--later). If the server restarted in between, or a user changed their roles
 or hour after the early search, those users are searched for again at the hour (their email is then a little late,
 never skipped). A search that finished **less than 2 hours ago** and covers the users' roles is reused instead of
 crawling every site again. This roughly halves the crawls; a job posted in that window arrives the next day.
@@ -324,8 +327,7 @@ Many sites block automated access. Apply Pie works in layers, from the cheapest 
 
 1. **Official hiring-platform APIs.** Most careers pages run on a hiring platform. Apply Pie reads the same public
    job data those pages load: Greenhouse (102 companies), Workday (46), Ashby (34), Lever (20), SmartRecruiters (12),
-   Oracle Recruiting (JPMorgan), plus custom sources for Amazon and Atlassian. On Workday, each role gets its own
-   On Workday, each search asks Workday itself for India jobs only (its country filter on 31 of 46 sites, its list
+   Oracle Recruiting (JPMorgan), plus custom sources for Amazon and Atlassian. On Workday, each search asks Workday itself for India jobs only (its country filter on 31 of 46 sites, its list
    of Indian locations on the rest) and reads **every** one, with no caps; checked against a full crawl (PayPal 9/9,
    Nike 25/25). A job's detail page is saved and reused by later searches, so Workday is only asked about new
    postings. Oracle (JPMorgan) reads every page, newest first, until jobs are older than the cut-off.
@@ -333,10 +335,15 @@ Many sites block automated access. Apply Pie works in layers, from the cheapest 
    exponential backoff, and respect for the site's "retry after" signal. All Workday sites share one pace (one
    request a second), because Workday limits per client across its customers. A company that still answers
    "429 Too Many Requests" is retried at the end of the search after a pause, and if it is still refused, once more
-   through a browser page kept open for all of that company's requests, so no company drops out of the day.
+   through a browser page kept open for all of that company's requests, so no company drops out of the day. Inside
+   that page, a refusal waits 20, 40 then 60 s, and a careers page that redirects itself mid-request (GE HealthCare,
+   FIS, Northern Trust, Sabre) is waited out and asked again.
 3. **Real-browser fallback.** Only if a site blocks the request outright (401 or 403), it is replayed from inside
    a real headless Chrome page on that careers site.
-4. **Full browser reading** for JavaScript-only sites: Microsoft, Google, Goldman Sachs and Uber.
+4. **Full browser reading** for JavaScript-only sites: Microsoft, Google, Goldman Sachs and Uber. They start at the
+   beginning of the search, alongside the API companies, instead of after them (measured on dev: the four take
+   ~36 minutes for many roles, now hidden behind the rest of the search). Still one Chromium at a time, because of
+   memory on the 1 GB server.
 
 It never solves CAPTCHAs or logs in. Failures appear in the email's Source Status and on the Companies tab.
 
@@ -672,9 +679,9 @@ admin removed are **not** brought back.
 | Item | Today |
 |---|---|
 | Companies | 221 (144 India, 77 international) |
-| Full search time on the server | About 15–30 min (the 103 companies added on 30 Nov took ~10 min on a laptop). Shown on the admin page against the 45-minute head start. |
-| Server under a search | 1 GB RAM and a shared CPU: the host takes 60–78% of the CPU under load (`st` in `vmstat`). Before 2 Dec, Chromium launched for every Workday rate limit pushed the website into swap and pages took 5–12 s. Now: search in its own `nice 10` process, one Chromium at a time, no browser for rate limits, `vm.swappiness=10`. Measured during a search after the change: slowest 5% of pages 20 s → 6 s, worst 40 s → 7.8 s; the admin dashboard is still 4–8 s, and a full search takes ~31 min because it backs off on rate limits |
-| Users | Designed for tens. At most one full crawl every 2 hours, shared by everyone due in that window. |
+| Full search time on the server | Usually 15–45 min; 1–2.5 h on days Workday rate-limits the server (2–3 Dec), because every matching Workday job is now read. Shown on the admin page against the 45-minute head start; each user's search status is in the admin Users table. |
+| Server under a search | 1 GB RAM and a shared CPU: the host takes 60–78% of the CPU under load (`st` in `vmstat`). Before 2 Dec, Chromium launched for every Workday rate limit pushed the website into swap and pages took 5–12 s. Now: search in its own `nice 10` process, one Chromium at a time (a rate-limited company gets one reused page, only as a last resort), `vm.swappiness=10`. Measured during a search after the change: slowest 5% of pages 20 s → 6 s, worst 40 s → 7.8 s; the admin dashboard is still 4–8 s, and a full search takes ~31 min because it backs off on rate limits |
+| Users | 6 accounts (4 Dec 2026); designed for tens. One search per delivery hour, shared by everyone due then and reused within 2 hours. |
 | Data | One SQLite file (well under 1 MB today); gzip backups, newest 10 kept. See [Storage](#96-storage-and-housekeeping). |
 
 ### 9.6 Storage and housekeeping
@@ -817,13 +824,12 @@ Both sites run in **private mode** (`PRIVATE_MODE=1`, set per site in `deploy/st
 | **Data location** | Single server in Mumbai, India |
 
 ### 11.4 Still open (see [Roadmap](#14-roadmap))
-- Email verification at sign-up.
 - Two-factor sign-in for admins; an admin audit log.
 - Run the app container as a non-root user, so headless Chromium can keep its sandbox; automated dependency and image vulnerability scanning.
-- Terms of Service, consent and an 18+ confirmation at sign-up, a grievance contact, and a privacy policy reviewed
-  for India's DPDP Act before public launch.
-- Review the browser fallback for 401/403 refusals (rate limits no longer use it), and identify as Apply Pie, to stay
-  within careers sites' terms of use.
+- A lawyer's review of the Terms and Privacy Policy (DPDP Act) before public launch, and a public grievance address
+  (`GRIEVANCE_EMAIL`). Terms, 18+ consent and email confirmation shipped on 4 Dec 2026.
+- Review the browser fallback (401/403 refusals, and rate-limited companies as a last resort), and identify as Apply
+  Pie, to stay within careers sites' terms of use.
 - Switch off the temporary web server access log once its purpose is served.
 
 ---
@@ -859,12 +865,12 @@ Both sites run in **private mode** (`PRIVATE_MODE=1`, set per site in `deploy/st
 | Source changes | Careers sites change their systems, which can silently break a source | Source Status in every email; health dots on Companies |
 | Blocking | Sites may tighten bot protection | Layered fetching; no CAPTCHA solving by design |
 | Parsing | Experience and relocation are read from free text, so some will be missed or misread | Tests built from real postings; opt-in for unknown experience |
-| Open sign-up | Abuse of the email feature (no verification yet) | Email verification and rate limits are the top roadmap item |
+| Open sign-up | Abuse of the email feature | Daily emails and "Search now & email" need a confirmed email; confirmation links are rate-limited (5 an hour). The "Send report to" address in Settings is not confirmed yet |
 | Single server | One VM, no off-site backups, Ubuntu 20.04 out of support | Off-site backups, uptime monitoring, OS upgrade |
-| Small, shared CPU | The free Micro VM has 1 GB and loses most of its CPU to the host under load; searches compete with the website | Search isolated at low priority, lighter fetching; a larger VM (Ampere A1 or a small paid one) is the real fix |
+| Small, shared CPU | The free Micro VM has 1 GB and loses most of its CPU to the host under load; searches compete with the website | Search isolated at low priority, lighter fetching. Moving to a free Ampere A1 (this account's limit: 2 cores / 12 GB); Oracle has been out of capacity in Mumbai, so an automatic retry has been running since 4 Dec |
 | Idle reclaim | Oracle can reclaim idle Always Free VMs | Daily activity; upgrading to Pay-As-You-Go (still free) removes the risk |
 | Sign-up bursts | Each new user's first search can need a full search; many sign-ups at once queue up | Queued searches reuse a recent one when it covers the roles; a separate worker for the new user's roles is on the roadmap |
-| Rate limits | Workday answers bursts with "429 Too Many Requests"; more email hours mean more crawls | 0.6 s between requests per site, back-off, no browser on 429, Workday listings pre-filtered by location (69% fewer requests), at most one full crawl every 2 hours |
+| Rate limits | Workday limits each server address across all its customers; reading every matching job means many requests, and a bad day delays emails by hours | One shared Workday pace, back-off, retry after a pause, then one browser page per company; job details saved for 30 days; India filter from Workday itself. Next: delivery cut-off, stop-early paging (verified), shared role searches |
 | Terms of use | Some careers sites' terms forbid automated access, mainly a risk for the 4 browser-read sites | Prefer official job-board feeds; legal review before public launch |
 | Role coverage | The company list leans towards tech and product employers; some roles (e.g. healthcare, retail) will see few matches | Use the "roles visitors want" chart to add companies for unmet demand |
 | Anonymous events | Landing events can be spammed | Same-site check, bot filter and a 150-per-visitor daily cap |
@@ -873,27 +879,22 @@ Both sites run in **private mode** (`PRIVATE_MODE=1`, set per site in `deploy/st
 
 ## 14. Roadmap
 
-**Now: trust and launch readiness**
-1. Email verification at sign-up; Terms of Service, consent and 18+ confirmation, a grievance contact (DPDP Act).
-2. Two-factor sign-in for admins, an admin audit log and a cap on test emails.
-3. Launch on LinkedIn, WhatsApp communities and college groups with tagged links (`?ref=…`); read the dashboard weekly.
+The live **Now / Next / Later** roadmap, with status, owners and dependencies, is in
+[monetization-and-growth.md §10](monetization-and-growth.md#10-roadmap-now--next--later). Its **Now** column is reliable
+daily emails (a delivery cut-off, a bigger free server, fewer Workday requests) and launch basics (send the feature
+emails, legal review). Done on 4 Dec: email confirmation, Terms, 18+ consent, grievance section, waitlists.
 
-**Next: activation and reliability**
-4. Search only the new user's roles for their first batch, in a separate worker, so it takes seconds, not minutes.
-5. Uptime monitoring, error reporting and an alert when the 7 PM run fails; nightly off-site backups.
-6. Weekly A/B tests on the landing headline and hero (the click-through and funnel are already measured).
-7. Grow coverage from demand: add companies for the roles visitors type most ("What visitors are looking for").
-
-**Later: growth and revenue**
-8. Invite-a-friend (referral loop) and shareable job cards.
-9. Country and city preferences for abroad jobs; more countries.
-10. Resume upload, with referral notes tailored to each job.
-11. Hourly alerts for P1 jobs (a candidate "Pro" tier to test willingness to pay).
-12. Insights for users: applications per week, response rate, funnel by status.
-13. Auto-fill the Applied tab: first ask "Did you apply?" after a user opens a job; then read application
-    confirmation emails users forward to a private address (no Gmail access needed). A "Connect Gmail" button
-    needs Google's paid security review, so it waits until the user base justifies it.
-14. Bigger server or managed hosting; browser-heavy companies (Booking.com, Zalando…); versioned migrations.
+Product backlog beyond that roadmap:
+- **Trust:** two-factor sign-in for admins, an admin audit log, a cap on test emails; confirm the "Send report to"
+  address too.
+- **Activation:** search only the new user's roles for their first batch, in a separate worker, so it takes seconds.
+- **Reliability:** uptime monitoring, error reporting, an alert when an email hour fails; nightly off-site backups.
+- **Growth:** weekly A/B tests on the landing headline; add companies for the roles visitors type most; invite-a-friend
+  and shareable job cards.
+- **Value:** country and city preferences abroad; resume upload with tailored referral notes; insights (applications
+  per week, response rate); auto-fill the Applied tab (ask "Did you apply?" after a job is opened, then forwarded
+  confirmation emails; a "Connect Gmail" button needs Google's paid security review).
+- **Platform:** browser-heavy companies (Booking.com, Zalando…) once the bigger server is in; versioned migrations.
 
 ## 15. Release history
 
@@ -919,10 +920,12 @@ Both sites run in **private mode** (`PRIVATE_MODE=1`, set per site in `deploy/st
 | 2 Dec 2026 | Feature announcements | New-feature emails written in `config/announcements.yaml`, previewed and sent from the admin page, once per user, with an opt-out in Settings |
 | 2 Dec 2026 | Fast website during searches | Search moved to its own low-priority process; rate limits no longer open Chromium; Workday detail requests cut 69%; one Chromium at a time; server keeps the website in RAM; containers reap exited Chromium processes (271 zombies found) |
 | 2 Dec 2026 | No job left behind | Workday reads every India job through its own filters (no caps, verified against a full crawl); saved detail pages; shared Workday pace; rate-limited companies retried, then rescued through one reused browser page; Oracle reads every page; India check knows states and more cities |
+| 3 Dec 2026 | Browser rescue hardening | A careers page that redirects itself mid-request is waited out and asked again (GE HealthCare, FIS, Northern Trust, Sabre had lost their jobs); a refusal inside the browser waits 20/40/60 s instead of dropping the company |
 | 4 Dec 2026 | Launch readiness + waitlists | Terms of Service, 18+ consent at sign-up, grievance contact, email confirmation before daily emails; "Get Pro" and "Request referral" waitlists with an admin card |
 | 4 Dec 2026 | Easier role picking | Name required at sign-up; onboarding role chips toggle off; Settings roles box is an autocomplete with chips |
 | 4 Dec 2026 | What's new everywhere + admin search status | What's new cards on Jobs, Settings and Companies (30 days per announcement); 3 new announcements ready to send; admin Users table shows email time and search status; scheduled searches show as running |
 | 4 Dec 2026 | Calls to action as pop-ups | Anything asking the user to act (confirm email, send a new link, join a waitlist) is a pop-up with the action button; plain feedback stays a toast |
+| 4 Dec 2026 | Fewer partial searches | Thoughtworks read from its new Ashby board; Cursor paused (no open roles); browser-only sites run alongside the rest of the search |
 
 ---
 

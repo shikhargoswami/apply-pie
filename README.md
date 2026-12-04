@@ -2,11 +2,11 @@
 
 **Fresh jobs. Before the crowd.** Live at [applypie.in](https://applypie.in).
 
-📘 **Product overview** (vision, users, metrics, features, user journeys, system design, roadmap):
+📘 **Product overview** (vision, users, metrics, features, user journeys, system design, release history):
 [docs/product-overview.md](docs/product-overview.md)
 
-💰 **Revenue, growth and fundraising plan** (what users will pay for, referral marketplace, employer side, phases):
-[docs/monetization-and-growth.md](docs/monetization-and-growth.md)
+💰 **Revenue, growth and fundraising plan** (what users will pay for, referral marketplace, employer side, phases,
+and the **Now / Next / Later roadmap**): [docs/monetization-and-growth.md](docs/monetization-and-growth.md#10-roadmap-now--next--later)
 
 🎤 **Interview preparation** (pitch, stories, experiments, PM/analyst questions with structured answers):
 [docs/interview-prep.md](docs/interview-prep.md)
@@ -20,8 +20,9 @@ shortlist on the website:
 | Priority | Job Role | Company | Job Link | Posted Date | Experience Required | Location | Relocation | LinkedIn Referral Message |
 |---|---|---|---|---|---|---|---|---|
 
-**User flow:** landing page → sign-up (email + password) → two-step onboarding (roles and experience, then delivery
-preferences) → the first search starts immediately → daily shortlist. Every step is measured with cookie-free
+**User flow:** landing page → sign-up (name, email, password, "18+ and I agree to the Terms") → two-step onboarding
+(roles and experience, then delivery preferences) → the first search starts immediately → confirm the email address
+(daily emails wait for it; jobs show on the site either way) → daily shortlist. Every step is measured with cookie-free
 analytics on the admin dashboard (`/admin`).
 
 - **Priority**: P1 = posted < 24h, P2 = 24–48h, P3 = older, P4 = date not shown. The sheet is sorted with the freshest jobs on top.
@@ -38,22 +39,33 @@ analytics on the admin dashboard (`/admin`).
 
 | Tab | What it does |
 |---|---|
-| **Jobs** | Jobs sent to you that you haven't applied to. "Mark applied" moves a job to Applied. Run a search now, or preview without emailing. |
+| **Jobs** | Jobs sent to you that you haven't applied to. "Mark applied" moves a job to Applied. Run a search now (needs a confirmed email), or preview without emailing. **Get Pro** and **Request referral** join waitlists for features that don't exist yet (each asks in a pop-up first). |
 | **Applied** | Your applications, each with a date, status (Applied, Referral requested, Interviewing, Offer, Rejected, Withdrawn) and notes. You can also add applications you found elsewhere. |
 | **Companies** | Every company in the search, its last result, a link to its careers page, and pause/remove controls. **Add a company** here (see below). |
-| **Settings** | Roles (up to 8), years of experience, tolerance, email address, daily hour, new-feature emails on/off, profile and referral template, plus search history with Excel downloads. |
+| **Settings** | Roles (up to 8, picked from ~360 suggestions or typed), years of experience, tolerance, email address, daily hour, new-feature emails on/off, profile and referral template, plus search history with Excel downloads. |
 | **Account** | Name, login email (changing it needs the current password), password. |
-| **Admin** (admins only) | Analytics: visitors, sign-ups and funnel, engagement and retention, traffic sources, jobs delivered and applied, search time, response times, memory and disk, "what to watch" signals, and user/admin management. Visitors are counted without cookies; scanners and visits that stop at the access-code page aren't counted. Search time is shown against its 45-minute head start. |
+| **Admin** (admins only) | Analytics: visitors, sign-ups and funnel, engagement and retention, traffic sources, jobs delivered and applied, search time, response times, memory and disk, "what to watch" signals, feature announcements, **waitlist** counts and most-wanted referral companies, and users (with
+each one's email time and search status) and admins. Visitors are counted without cookies; scanners and visits that stop at the access-code page aren't counted. Search time is shown against its 45-minute head start. |
 
-**Accounts.** The first account becomes the admin. Set `ALLOW_SIGNUP=0` to close sign-up.
+Jobs, Settings and Companies open with a **What's new** sliding card about that tab's new features (30 days each).
+Anything that asks the user to act (confirm the email, send a new link, join a waitlist) is a **pop-up**; plain
+feedback ("Saved") is a short notification.
+
+**Accounts.** The first account becomes the admin. Set `ALLOW_SIGNUP=0` to close sign-up. Sign-up needs a name and
+the 18+ / Terms consent; new accounts confirm their email before daily emails start (older accounts count as
+confirmed). `/terms` and `/privacy` name a grievance contact when `GRIEVANCE_EMAIL` is set; otherwise they say
+"reply to any email".
 
 **Private beta.** With `PRIVATE_MODE=1` (on for both hosted sites) visitors need an access code (`ACCESS_CODE` in
 `.env.prod` / `.env.dev`) or an account to see anything beyond the gate. Security and privacy measures are listed in
 [docs/product-overview.md §11](docs/product-overview.md#11-security-and-privacy).
 Each user has their own settings, emailed-job history, applied list and reports. The company list is shared.
 
-**Delivery timing.** A full search takes 15–30 minutes, so it starts 45 minutes before each hour (at :15) for the
-users due at the next hour, and their emails go out exactly on the hour. A search under 2 hours old that covers
+**Delivery timing.** The search for the users due at the next hour starts 45 minutes early (at :15) and their emails
+go out on the hour. A search usually takes 15–45 minutes, but since every matching Workday job is read (2 Dec), a day
+when Workday rate-limits the server can stretch it past the hour; the email then goes out as soon as the search ends
+(it waits up to an hour, then searches again). A cut-off that sends on time with whatever was found is on the
+roadmap. A search under 2 hours old that covers
 the roles is reused instead of crawling again; a job posted in that window arrives the next day. "Search now" queues
 behind a running search instead of being refused, and only the person who asked sees "search running".
 
@@ -74,8 +86,11 @@ behind a running search instead of being refused, and only the person who asked 
 
 ### Announcing a new feature
 
-1. Add an entry to [config/announcements.yaml](config/announcements.yaml): what's new, how to use it, why it helps,
-   and the page the button opens (add `?ref=announcement` to see clicks under Acquisition on the admin page).
+**Every customer-facing feature ships with one of these.**
+
+1. Add an entry to [config/announcements.yaml](config/announcements.yaml): launch date, what's new, how to use it,
+   why it helps, and the page the button opens (add `?ref=announcement` to see clicks under Acquisition on the admin
+   page). That page's **What's new** card shows it for 30 days.
 2. Deploy it with the feature.
 3. On the admin page, under **Announcements**, click **Email me a preview**, check it, then **Send to N users**.
 
@@ -111,11 +126,16 @@ never trimmed.
 1. **Use the official careers APIs.** Most careers pages are front-ends for a hiring platform (Workday, Greenhouse,
    Lever, Ashby, SmartRecruiters, Oracle). The agent calls the same public JSON endpoints those pages use. They're
    built for public listings and rarely sit behind bot protection.
-2. **Behave like a polite browser.** Real browser headers, a delay between requests to the same site, retries with exponential backoff, and `Retry-After` is honoured. A 429 (rate limit) is never escalated to a browser.
-3. **Fall back to a real headless browser.** If a site answers 401/403, the request is replayed from inside a real
-   Chromium page on that careers site (one Chromium at a time; the whole search runs in a separate low-priority process
-   so the website stays fast). Fully JavaScript-rendered sites (Microsoft, Google, Goldman Sachs, Uber, and
-   careers pages an admin adds) are read with Chromium directly.
+2. **Behave like a polite browser.** Real browser headers, a delay between requests to the same site (all Workday
+   companies share one pace, because Workday limits per server address), retries with exponential backoff, and
+   `Retry-After` is honoured. Workday job details are saved for 30 days, so later searches only fetch new jobs.
+3. **Retry, then rescue.** Companies that answer 429 (too many requests) are retried after a 2-minute pause. Any still
+   refused are read through **one Chromium page per company**, one company at a time, with pauses of 20/40/60 s if
+   even that is refused and a retry if the careers page redirects itself mid-request. Sites that answer 401/403 are
+   read the same way.
+4. **Read JavaScript-only sites with Chromium.** Microsoft, Google, Goldman Sachs, Uber and careers pages an admin
+   adds start at the beginning of the search, alongside the API companies. Only one Chromium runs at a time, and the
+   whole search runs in a separate low-priority process, so the website stays fast on the 1 GB server.
 
 It does not solve CAPTCHAs or log in anywhere. If a site still blocks it, the failure appears in the email and on the Companies tab.
 
@@ -160,7 +180,7 @@ jobagent/
   sources.py    one adapter per careers platform
   detect.py     new-company detection + verification
   http.py       polite HTTP client: headers, throttling, retries, browser fallback
-  browser.py    headless Chromium helpers
+  browser.py    headless Chromium: one page reused per company, retries on redirects and rate limits
   matching.py   role-title, India-location, experience (±6 months) and date parsing
   pipeline.py   search (early, or reused if < 2 h old) → per-user filter → dedupe → prioritise → Excel → email on the hour
   report.py     Excel sheet + LinkedIn referral message
@@ -168,14 +188,15 @@ jobagent/
   mailer.py     SMTP / Brevo email
   analytics.py  cookie-free analytics + admin dashboard metrics
   housekeeping.py  daily clean-up of reports, history and the database
-  announcements.py new-feature emails: send once per user, from the admin page
+  announcements.py new-feature emails (send once per user, from the admin page) + What's new cards
   config.py     defaults, timing constants, built-in company loader
-  store.py      SQLite: users, jobs/applications, companies, runs, notifications
-  auth.py       password hashing, session secret
+  store.py      SQLite: users, jobs/applications, companies, runs, notifications, job details, waitlists
+  auth.py       password hashing, session secret, password-reset and email-confirmation links
   web.py        FastAPI website + scheduler (search at :15, email at :00)
-  templates/    pages (Jobs, Applied, Companies, Settings, Account, login/sign-up)
+  templates/    pages (Jobs, Applied, Companies, Settings, Account, login/sign-up, Terms, Privacy)
 config/companies.yaml   built-in list, loaded into the database on first start (`careers:` overrides the link)
-config/announcements.yaml   new-feature emails, sent from the admin page
+config/announcements.yaml   new-feature emails + What's new cards (one per customer-facing feature)
+config/roles.txt        role suggestions for the Settings autocomplete
 tests/                  pytest suite (offline; never sends email)
 deploy/                 deploy.sh, server stack (compose + Caddy), hosts, DB backup, access_report.py
 .github/workflows/      CI: lint, tests, Docker build
