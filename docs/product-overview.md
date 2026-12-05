@@ -401,8 +401,9 @@ single user).
 
 **Results so far.** First search on the new code (5 Dec, 11:35, 7 roles): **28 min in total** (1 h 44 min for a
 7-role search on 4 Dec), status "ok" (nothing missing), first pass 12 min. Workday requests **824 → 470**, refused
-**449 → 174** (54% → 37%), rate-limited companies **45 → 15**. The first scheduled 19:00 run for all users is on
-5 Dec; its time is on the admin page.
+**449 → 174** (54% → 37%), rate-limited companies **45 → 15**. First scheduled run for all 6 users (5 Dec, every
+role at once): search 17:00 → 18:25, **60 min for 216 companies, 0 failed**, cut-off not reached; all 6 users done by
+19:00:17 (3 emailed; 3 had no new jobs because a manual run earlier that day had already sent them).
 
 **Trade-offs accepted.** Accenture's jobs are gone (852 matches on 4 Dec). Jobs posted in the 2 hours before the
 email arrive the next day. On a bad Workday day some companies arrive a day late. A deploy between 17:00 and 19:00
