@@ -352,6 +352,64 @@ Many sites block automated access. Apply Pie works in layers, from the cheapest 
 
 It never solves CAPTCHAs or logs in. Failures appear in the email's Source Status and on the Companies tab.
 
+### 7.3.1 Search speed: from minutes to hours, and back (Nov–Dec 2026)
+
+**The situation.** In November a full search took **4–17 minutes**. By 4 Dec one user's search took **1 h 44 min**,
+emails arrived **1–4 hours late** on 2–3 Dec, and on 4 Dec a 17:00 email was lost when a deploy stopped a search
+that was still running. The owner asked whether to go back to the early, fast search.
+
+**Timeline**
+
+| Date (2026) | What changed | Search time | Effect |
+|---|---|---|---|
+| 2 Nov | v1: 50 companies, 15 on Workday. Workday capped at ~60 detail pages per company; jobs that looked foreign skipped | minutes | Fast, but jobs past the caps were never seen |
+| 25 Nov | 118 companies | 4–17 min | Emails 3–17 min late (search started at the hour) |
+| 30 Nov | 221 companies, **46 on Workday**; search starts 45 min before the hour | 15–45 min | On time |
+| 2 Dec | Workday refused ~100 requests/min (429 "too many requests") for 48 companies, which silently returned 0 jobs. Fix: one shared Workday pace (1 request/s), **no caps** (every India job read), retry after a 2-min pause, browser rescue | **1–2.5 h** | No lost jobs, but searches far longer than the 45-min head start |
+| 2–3 Dec | Workday's bad days | up to 2.5 h | Emails **1–4 h late**; the scheduler skipped some hours (fixed 4 Dec) |
+| 4 Dec | Measured: 1 user with 7 roles **6,229 s (1 h 44 min)**; Accenture alone 852 matches, ~12 min | 50 min–1 h 44 min | A deploy at 17:23 stopped the 17:00 search; that email never went out |
+| 5 Dec, morning | Measured a 7-role search: first pass over all companies **9 min**; then **45 of 46** Workday companies had been refused (**449 of 824** Workday requests, 54%) and were retried one at a time; Accenture sat in the browser rescue for 40+ min | 1 h+ | The cause, in numbers |
+
+**Why it got slow.** Not the number of companies on their own: the 158 Greenhouse, Lever, Ashby and Atlassian
+companies are read with one request each and finish in minutes. Workday was searched **once per role** (keyword
+search, several pages each), at one request a second, and refused more than half of those requests. So search time
+grew with *Workday companies × roles × pages*, and every refusal added a pause and a retry. Moving everyone to one
+19:00 email made it worse: one search now covers everyone's roles together (**15**, against 7 for the largest
+single user).
+
+**Options considered**
+
+| Option | Outcome | Decision |
+|---|---|---|
+| Go back to the early search | Fast only because it dropped Workday companies (every search from 25 Nov to 3 Dec ended "partial") | Rejected: loses most Workday jobs again |
+| Just start earlier | Helps on average; a bad Workday day still overruns, and a search past 3 h is stopped | Kept as one part (2 h ahead) |
+| Read each Workday company once for all roles | Cost depends on the company's India job count, not on roles | **Done** |
+| Remove companies whose India lists are huge | Measured all 46: Accenture 2,000+ (Workday's counting limit), Citi 895, Hitachi Vantara 773, PwC 555; the other 42 have 13–367 | **Done**: those 4 off |
+| Cut-off before the email hour | The email is on time; unread companies wait a day | **Done** |
+
+**What changed on 5 Dec** (releases v2026.12.05.1133 and later)
+
+1. **Everyone's email at 19:00**, and the scheduled search starts **2 hours ahead (17:00)** instead of 45 minutes.
+   Users can still pick another hour in Settings.
+2. **Workday read once per company.** The search asks for the company's whole India list once and matches every
+   user's roles itself. A company is read this way when its India list is at most 3 pages per role being searched
+   (all 42 at 15 roles); otherwise it is searched role by role. On the live sites with 15 roles: **PayPal 3
+   requests, Nike 5**, where role-by-role needed 30+ each. Adding roles or users no longer adds Workday requests.
+3. **Accenture, Citi, Hitachi Vantara and PwC switched off** (216 companies, 42 on Workday).
+4. **Cut-off at 18:55.** Companies the search hasn't reached by then are marked "out of time" and searched again
+   for the next email. Jobs stay eligible for 30 days, so they arrive a day late, not never.
+
+**Results so far.** First search on the new code (5 Dec, 11:35, 7 roles): first pass **12 min**, rate-limited
+companies **15** (was 45 the same morning), 8 needing the browser rescue (was most of 45). The first scheduled 19:00
+run for all users is on 5 Dec; its time is on the admin page.
+
+**Trade-offs accepted.** Accenture's jobs are gone (852 matches on 4 Dec). Jobs posted in the 2 hours before the
+email arrive the next day. On a bad Workday day some companies arrive a day late. A deploy between 17:00 and 19:00
+stops that evening's search, so releases avoid that window.
+
+**Next.** If Workday still refuses a lot: read each Workday company once a day and share it across all searches;
+stop paging once jobs are older than needed (needs verifying that Workday lists newest first).
+
 ### 7.4 Adding a company safely
 
 A new company joins the search **only after Apply Pie has actually pulled real jobs from it**:
@@ -919,7 +977,6 @@ Product backlog beyond that roadmap:
 | 26 Nov 2026 | Trustworthy visitor numbers | Scanners and access-code-page-only visits left out of visitor counts; crawlers can read `noindex`; temporary 7-day access log with `make access-report`; deploys now really apply web server config changes |
 | 30 Nov 2026 | 221 companies | 103 more: global product companies with India offices, Indian startups, multinationals' India tech centres (Workday), relocation-friendly employers; each checked against its live job board |
 | 30 Nov 2026 | On-time emails | Search starts 45 min early and emails go out exactly on the hour; the admin page now times the search itself |
-| 5 Dec 2026 | Everyone at 19:00 | Every user's email moved to 19:00 and the search now starts 2 hours early, since Workday's rate limits stretch it past 45 minutes |
 | 30 Nov 2026 | Audit fixes | Broken referral template no longer breaks the Jobs page or email; Manila "NCR" no longer counted as India; fair per-role Workday lookups; public-only company links and admin-only browser; Playwright 1.65; search reuse; Settings checks; password needed to change login email; unused Hugging Face backup removed |
 | 30 Nov 2026 | Per-person search status | Only the person searching sees "search running"; "Search now" queues instead of being refused |
 | 2 Dec 2026 | Careers-page links | Every company on the Companies tab opens its careers page; all 221 links checked |
@@ -927,6 +984,7 @@ Product backlog beyond that roadmap:
 | 2 Dec 2026 | Fast website during searches | Search moved to its own low-priority process; rate limits no longer open Chromium; Workday detail requests cut 69%; one Chromium at a time; server keeps the website in RAM; containers reap exited Chromium processes (271 zombies found) |
 | 2 Dec 2026 | No job left behind | Workday reads every India job through its own filters (no caps, verified against a full crawl); saved detail pages; shared Workday pace; rate-limited companies retried, then rescued through one reused browser page; Oracle reads every page; India check knows states and more cities |
 | 3 Dec 2026 | Browser rescue hardening | A careers page that redirects itself mid-request is waited out and asked again (GE HealthCare, FIS, Northern Trust, Sabre had lost their jobs); a refusal inside the browser waits 20/40/60 s instead of dropping the company |
+| 5 Dec 2026 | On-time 19:00 emails | Everyone's email at 19:00; search starts 2 h ahead with a cut-off at 18:55; Workday read once per company for all roles; Accenture, Citi, Hitachi Vantara and PwC off (216 companies). See [7.3.1](#731-search-speed-from-minutes-to-hours-and-back-nov-dec-2026) |
 | 4 Dec 2026 | Launch readiness + waitlists | Terms of Service, 18+ consent at sign-up, grievance contact, email confirmation before daily emails; "Get Pro" and "Request referral" waitlists with an admin card |
 | 4 Dec 2026 | Easier role picking | Name required at sign-up; onboarding role chips toggle off; Settings roles box is an autocomplete with chips |
 | 4 Dec 2026 | What's new everywhere + admin search status | What's new cards on Jobs, Settings and Companies (30 days per announcement); 3 new announcements ready to send; admin Users table shows email time and search status; scheduled searches show as running |

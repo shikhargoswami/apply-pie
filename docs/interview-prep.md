@@ -38,8 +38,8 @@ code. It's how product people increasingly ship, and hiding it is a risk if they
 
 | Fact | Number | Source |
 |---|---|---|
-| Companies searched daily | **221** (144 India, 77 international with relocation) | `config/companies.yaml` |
-| Job-board systems read | Greenhouse 102, Workday 46, Ashby 34, Lever 20, SmartRecruiters 12, + Oracle, Amazon, Atlassian, 4 browser-read sites | production database |
+| Companies searched daily | **216** (221 until 5 Dec; Accenture, Citi, Hitachi Vantara, PwC switched off) | `config/companies.yaml` |
+| Job-board systems read | Greenhouse 102, Workday 42 (46 until 5 Dec), Ashby 34, Lever 20, SmartRecruiters 12, + Oracle, Amazon, Atlassian, 4 browser-read sites | production database |
 | Candidate companies screened to add 103 | **744** names, ~4,300 API checks; 103 kept | probe scripts, 30 Nov |
 | New companies with matching jobs on first full fetch | **93 of 103**, 851 jobs, 0 errors | test fetch, 30 Nov |
 | Visitor metric before / after cleaning | **101 → 14** visitor-days (87 never passed the access-code page, 19 were scanners) | events table, 26 Nov |
@@ -58,7 +58,10 @@ code. It's how product people increasingly ship, and hiding it is a risk if they
 | Searches marked "partial" | **22 of 22** since 28 Nov, from 2 dead job boards (Thoughtworks moved, Cursor closed); fixed 4 Dec | runs table |
 | Browser-only sites, overlapped with the rest of the search | 4 sites took **36 min** on dev; free memory never below **224 MB** | dev measurement, 4 Dec |
 | Waitlist (fake-door) sign-ups | **0 of 6** accounts, first day (4 Dec) | admin dashboard |
-| Automated tests | **167**, run before every deploy and in CI | `make check` |
+| Search time by stage, 5 Dec (7 roles, old code) | First pass **9 min**; Workday retries **1 h+**: **449 of 824** Workday requests refused, **45 of 46** companies | prod log |
+| Workday requests for 15 roles, per company | role by role **30+** → once per company **3** (PayPal), **5** (Nike) | live test, 5 Dec |
+| Workday India job counts | Accenture 2,000+, Citi 895, Hitachi Vantara 773, PwC 555; other 42: 13–367 | measured, 5 Dec |
+| Automated tests | **176**, run before every deploy and in CI | `make check` |
 | Running cost | **₹0 / month** (Oracle Always Free + SMTP) | — |
 | Releases | dev → prod with tagged releases, DB backup, health check and automatic rollback | `deploy/deploy.sh` |
 
@@ -75,6 +78,7 @@ code. It's how product people increasingly ship, and hiding it is a risk if they
 | 2 Dec | Careers-page links; feature-announcement emails; fixed site slowness during searches; lossless Workday search (no lost jobs) |
 | 2–3 Dec | Emails 1–4 hours late on Workday's bad days; browser rescue made faster and sturdier |
 | 4 Dec | Launch basics (Terms, 18+ consent, email confirmation); Pro and referral waitlists; What's new cards; role picker; pop-ups for calls to action; admin search status; Now / Next / Later roadmap |
+| 5 Dec | Search made fast again without losing jobs: Workday read once per company, 4 giant companies off, everyone's email at 19:00 with a 17:00 start and an 18:55 cut-off |
 
 ---
 
@@ -264,6 +268,28 @@ Short STAR-L versions. Pick 3–4 to know cold; they answer most behavioural que
 - **R:** Thoughtworks fixed, Cursor paused with the reason shown; "partial" now flags a real problem again.
 - **L:** A warning that is always on is noise. Fix the chronic cause so the signal means something.
 
+### 4.13 Search went from 5 minutes to 2 hours (diagnose before you roll back) ★
+- **S:** In November a full search took 4–17 minutes. By early December it took up to 1 h 44 min, emails ran
+  1–4 hours late, and one 17:00 email was lost to a deploy. The obvious ask: "go back to the old, fast search."
+- **T:** Find out why it got slow, then make emails reliably on time **without losing jobs**.
+- **A:**
+  1. Timed one search by stage: the first pass over all 221 companies took **9 min**; the remaining hour was
+     Workday. **45 of 46** Workday companies had been refused, **449 of 824** requests (54%).
+  2. Found the multiplier: Workday was searched **once per role**, so time grew with companies × roles × pages,
+     and moving everyone to one 19:00 email meant **15 roles** in one search.
+  3. Rejected the rollback with evidence: the old search was fast because it *dropped* rate-limited Workday
+     companies (every search 25 Nov–3 Dec ended "partial").
+  4. Measured every Workday company's India job count (46 requests from a different address, so the server's
+     limit wasn't touched): Accenture 2,000+, Citi 895, Hitachi Vantara 773, PwC 555, the rest 13–367.
+  5. Shipped four changes on 5 Dec: read each Workday company **once for all roles** (PayPal 3 requests instead
+     of 30+ at 15 roles); switched off the 4 giants; everyone at **19:00** with the search starting at 17:00; a
+     **cut-off at 18:55** that sends on time and searches unfinished companies next time.
+- **R:** First run on the new code: first pass 12 min, rate-limited companies **45 → 15**. Search cost no longer
+  grows with users or roles. 176 automated tests, including both Workday read modes and the cut-off.
+- **L:** "It used to be fast" is a hypothesis, not a fix; the old speed was hiding lost data. Measure where the time
+  goes before choosing. Make the trade-off explicit: we gave up one company (Accenture) and same-day delivery for
+  jobs posted after 17:00, in exchange for on-time emails.
+
 ---
 
 ## 5. Tests and experiments I ran
@@ -287,6 +313,8 @@ Short STAR-L versions. Pick 3–4 to know cold; they answer most behavioural que
 | E15 | Is the "new" Thoughtworks board really theirs? | Compare its jobs with Thoughtworks' own careers API | 38 = 38 | Switch |
 | E16 | Do browser-only sites overlap safely? | Dev search with the 4 sites + API companies, timing and free memory every 10 s | Overlap confirmed; 36 min; min free 224 MB | Ship |
 | E17 | Would people pay? (fake door) | "Get Pro" / "Request referral" waitlists, labelled "coming soon" | 0 of 6 on day 1 (running) | Decide after public launch |
+| E18 | Where does a slow search spend its time? | Stage timings and Workday refusals in one 7-role search | First pass 9 min; 449 of 824 Workday requests refused; 45 of 46 companies retried | Read Workday once per company |
+| E19 | Is one read per company cheaper? | India job count for all 46 Workday companies; live test with 15 roles | 42 have ≤ 367 India jobs; PayPal 3 requests vs 30+ | Ship; switch off the 4 over 500 |
 | — | Correctness | 167 automated tests (matching, adapters with canned replies, security, scheduling, announcements), CI on every push, tests gate every deploy | — | — |
 
 **Planned, not yet run (say so):** a hand-run referral-review pilot (20 referrers, 50 paid reviews); verifying a
