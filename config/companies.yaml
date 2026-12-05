@@ -4,6 +4,8 @@
 # ats: greenhouse | lever | smartrecruiters | workday | oracle | amazon | atlassian | browser
 # careers: optional link shown on the Companies tab when the platform's own job page doesn't work.
 # Set `enabled: false` to skip a company. Run `python -m jobagent check` to test every entry.
+# Off since 5 Dec 2026: Workday companies with over 500 India jobs (Accenture 2000+, Citi, Hitachi Vantara, PwC),
+# whose many near-identical postings made every search hours long.
 
 companies:
   # ---- Big tech / product MNCs with large India centres
@@ -36,13 +38,13 @@ companies:
   # ---- Banking, payments, consulting (huge BA demand)
   - {name: JPMorgan Chase, ats: oracle, host: jpmc.fa.oraclecloud.com, site_number: CX_1001, location_id: "300000000289360"}
   - {name: Goldman Sachs, ats: browser, url: "https://higher.gs.com/results?search={query}&location=India&sort=RECENT", link_pattern: "/roles/\\d+", india_in_listing: true}
-  - {name: Citi, ats: workday, host: citi.wd5.myworkdayjobs.com, tenant: citi, site: "2"}
+  - {name: Citi, ats: workday, host: citi.wd5.myworkdayjobs.com, tenant: citi, site: "2", enabled: false}
   - {name: Barclays, ats: workday, host: barclays.wd3.myworkdayjobs.com, tenant: barclays, site: External_Career_Site_Barclays}
   - {name: Wells Fargo, ats: workday, host: wf.wd1.myworkdayjobs.com, tenant: wf, site: WellsFargoJobs}
   - {name: Mastercard, ats: workday, host: mastercard.wd1.myworkdayjobs.com, tenant: mastercard, site: CorporateCareers}
   - {name: Wise, ats: greenhouse, slug: wise}
-  - {name: Accenture, ats: workday, host: accenture.wd103.myworkdayjobs.com, tenant: accenture, site: AccentureCareers}
-  - {name: PwC, ats: workday, host: pwc.wd3.myworkdayjobs.com, tenant: pwc, site: Global_Experienced_Careers}
+  - {name: Accenture, ats: workday, host: accenture.wd103.myworkdayjobs.com, tenant: accenture, site: AccentureCareers, enabled: false}
+  - {name: PwC, ats: workday, host: pwc.wd3.myworkdayjobs.com, tenant: pwc, site: Global_Experienced_Careers, enabled: false}
   - {name: Thoughtworks, ats: ashby, slug: thoughtworks, careers: "https://www.thoughtworks.com/careers/jobs"}  # moved from Greenhouse, Dec 2026
 
   # ---- Indian product companies / unicorns
@@ -144,7 +146,7 @@ companies:
   - {name: Gartner, ats: workday, host: gartner.wd5.myworkdayjobs.com, tenant: gartner, site: EXT}
   - {name: GE HealthCare, ats: workday, host: gehc.wd5.myworkdayjobs.com, tenant: gehc, site: GEHC_ExternalSite}
   - {name: Global Payments, ats: workday, host: tsys.wd1.myworkdayjobs.com, tenant: tsys, site: TSYS}
-  - {name: Hitachi Vantara, ats: workday, host: hitachi.wd1.myworkdayjobs.com, tenant: hitachi, site: hitachi}
+  - {name: Hitachi Vantara, ats: workday, host: hitachi.wd1.myworkdayjobs.com, tenant: hitachi, site: hitachi, enabled: false}
   - {name: HPE, ats: workday, host: hpe.wd5.myworkdayjobs.com, tenant: hpe, site: Jobsathpe}
   - {name: Intel, ats: workday, host: intel.wd1.myworkdayjobs.com, tenant: intel, site: External}
   - {name: KLA, ats: workday, host: kla.wd1.myworkdayjobs.com, tenant: kla, site: Search}

@@ -55,9 +55,9 @@ DEFAULT_MESSAGE = (
 )
 
 # Scheduled searches start this many minutes before each user's email hour, so the email goes out
-# exactly on the hour. A full search of every company takes 15-30 minutes on the production VM;
-# the admin dashboard warns when it gets close to this.
-PREFETCH_MINUTES = 45
+# exactly on the hour. A full search takes 15 min to 2 h on the production VM, depending on how hard
+# Workday rate-limits it; the admin dashboard warns when it gets close to this. Whole hours only.
+PREFETCH_MINUTES = 120
 
 # Shown as quick picks in onboarding and on the landing page; any role can be typed.
 def _role_suggestions() -> list[str]:

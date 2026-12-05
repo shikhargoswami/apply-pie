@@ -297,7 +297,7 @@ what protects retention (our gating metric) and what makes launch possible.
 ### Now (December 2026): reliable daily email, launch basics
 | Item | What and why | Status | Owner | Depends on |
 |---|---|---|---|---|
-| **On-time emails (delivery cut-off)** | At the email hour, send what the search has found; unfinished companies are checked in the next search (jobs stay eligible for 30 days, so nothing is lost, only delayed). Emails were 1–4 hours late on 2–3 Dec. | **At Risk**: not started, awaiting go-ahead | Founder decides, Build ships | Decision on the trade-off |
+| **On-time emails (delivery cut-off)** | At the email hour, send what the search has found; unfinished companies are checked in the next search (jobs stay eligible for 30 days, so nothing is lost, only delayed). Emails were 1–4 hours late on 2–3 Dec. | **Done** (5 Dec 2026): search 2 h ahead, cut-off 5 min before the hour, Workday read once per company | Build | — |
 | **Bigger free server** | Oracle Ampere A1, 2 cores / 12 GB (this account's limit) instead of 1 GB: room for parallel browser tabs, faster searches, no swap. | **Blocked**: Oracle "out of capacity"; automatic retry running since 4 Dec | Build; Founder switches DNS | Oracle capacity (option: Pay As You Go upgrade, still ₹0 within free limits) |
 | **Fewer Workday requests** | Stop reading a company's results after 3 pages in a row with no matching title (Workday ranks matches first). Must be verified against full reads before shipping, given the no-lost-jobs rule. | **Not Started**: awaiting go-ahead | Build | Verification against full reads |
 | **Send the 3 feature emails** | Every matching Workday job; role picker; Pro / referral waitlists. Written, previewable on `/admin`. | **Not Started** | Founder | None |

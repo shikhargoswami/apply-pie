@@ -1,6 +1,8 @@
 """The Workday and SmartRecruiters adapters, against canned replies (no network)."""
 from datetime import datetime, timedelta, timezone
 
+import pytest
+
 from jobagent.config import DEFAULTS
 from jobagent.detect import _page_text, is_public_url
 from jobagent.matching import build_title_matcher
@@ -117,14 +119,16 @@ def test_rate_limited_companies_get_a_second_try(monkeypatch):
 
 
 def _workday_site(facets, india_jobs, other_jobs=()):
-    """A fake Workday site: unfiltered results carry the facets; filtered results are the India jobs, 20 a page."""
+    """A fake Workday site: unfiltered results carry the facets; filtered results are the India jobs whose title
+    contains the search text, 20 a page."""
     def post(url, body):
         if not body["appliedFacets"]:
             return {"facets": facets, "jobPostings": [{"title": t, "externalPath": f"/job/x{i}", "postedOn": "Posted Today"}
                                                       for i, t in enumerate(other_jobs)]}
-        page = india_jobs[body["offset"]:body["offset"] + 20]
-        return {"jobPostings": [{"title": t, "externalPath": f"/job/in{body['offset'] + i}", "postedOn": "Posted Today"}
-                                for i, t in enumerate(page)]}
+        hits = [(i, t) for i, t in enumerate(india_jobs) if body["searchText"].lower() in t.lower()]
+        page = hits[body["offset"]:body["offset"] + 20]
+        return {"total": len(hits),
+                "jobPostings": [{"title": t, "externalPath": f"/job/in{i}", "postedOn": "Posted Today"} for i, t in page]}
 
     def get(url, params):
         return {"jobPostingInfo": {"title": "Data Analyst", "location": "Bengaluru, India",
@@ -157,11 +161,30 @@ def test_workday_uses_india_locations_when_there_is_no_country_filter():
     assert applied[0] == {"locations": ["blr", "bbsr"]}                  # Indian cities only, not Indonesia
 
 
-def test_workday_skips_a_role_with_no_india_location():
+def test_workday_skips_a_company_with_no_india_location():
     facets = [{"facetParameter": "Location_Country", "values": [{"descriptor": "Germany", "id": "de"}]}]
     http = _workday_site(facets, [], other_jobs=["Data Analyst"] * 5)
     assert workday(WD, _ctx(http, ["Data Analyst"])) == []
     assert [c[0] for c in http.calls] == ["POST"]                        # one look, nothing else
+
+
+def test_workday_reads_a_short_india_list_once_for_every_role():
+    facets = [{"facetParameter": "Location_Country", "values": [{"descriptor": "India", "id": "in"}]}]
+    http = _workday_site(facets, ["Data Analyst", "Product Manager", "Chef"] * 10)   # 30 India jobs, 2 pages
+    roles = ["Data Analyst", "Product Manager", "Business Analyst", "Data Scientist"]
+    jobs = workday(WD, _ctx(http, roles))
+    assert sorted({j.title for j in jobs}) == ["Data Analyst"]           # the fake's details all say Data Analyst
+    assert len(jobs) == 20                                               # 10 analysts + 10 PMs, no chefs
+    posts = [c[2] for c in http.calls if c[0] == "POST"]
+    assert len(posts) == 3 and all(b["searchText"] == "" for b in posts)  # look, then 2 pages: not 4 role searches
+
+
+def test_workday_searches_a_long_india_list_role_by_role():
+    facets = [{"facetParameter": "Location_Country", "values": [{"descriptor": "India", "id": "in"}]}]
+    http = _workday_site(facets, ["Data Analyst"] * 5 + ["Chef"] * 200)  # 11 pages > 3 per role
+    assert len(workday(WD, _ctx(http, ["Data Analyst"]))) == 5
+    texts = [c[2]["searchText"] for c in http.calls if c[0] == "POST"]
+    assert texts == ["", "", "Data Analyst"]                             # look, count, then the role search
 
 
 def test_still_rate_limited_companies_fall_back_to_the_browser(monkeypatch):
@@ -347,3 +370,20 @@ def test_a_failed_chromium_start_gives_the_slot_back(monkeypatch):
         browser._Browser().__enter__()
     assert browser._slots.acquire(blocking=False)                      # still free for the next browser
     browser._slots.release()
+
+
+def test_past_the_cutoff_companies_are_skipped_and_marked(monkeypatch):
+    """The email goes out on the hour: companies not reached by the cut-off are skipped (and retried next time)."""
+    import httpx
+    from jobagent import pipeline
+    from jobagent.http import OUT_OF_TIME, Blocked, Http
+    client = Http()
+    client.client = httpx.Client(transport=httpx.MockTransport(lambda req: (_ for _ in ()).throw(AssertionError("sent"))))
+    client.deadline = 0                                                  # long past
+    with pytest.raises(Blocked, match="out of time"):
+        client.get_json("https://boards-api.greenhouse.io/v1/boards/x/jobs")
+    ctx = _ctx(client, ["Data Analyst"])
+    slept = []
+    monkeypatch.setattr(pipeline.time, "sleep", slept.append)
+    results = pipeline.fetch_all([{"name": "Acme", "ats": "greenhouse", "slug": "x"}], ctx)
+    assert results[0].error == f"Blocked: {OUT_OF_TIME}" and not results[0].jobs and not slept

@@ -243,7 +243,7 @@ previous period.
 | Section | What it answers |
 |---|---|
 | **Announcements** (top of the page) | New-feature emails from `config/announcements.yaml`: sent / still to send per announcement; "Email me a preview" and "Send to N users" |
-| **What to watch** | Plain-language flags: weak landing click-through, sign-up form abandonment, onboarding drop-off, slow time to first email, searches near their 45-minute head start, low memory, full disk, slow pages, errors, failing sources, unsent emails, low sign-up rate, poor retention |
+| **What to watch** | Plain-language flags: weak landing click-through, sign-up form abandonment, onboarding drop-off, slow time to first email, searches near their 2-hour head start, low memory, full disk, slow pages, errors, failing sources, unsent emails, low sign-up rate, poor retention |
 | **Growth** | Visitors (vulnerability scanners and visits that stop at the private-beta access-code page aren't counted; the page header shows how many were left out), sign-ups, visitor → sign-up conversion, active users; visitors per day; total accounts |
 | **Sign-up funnel** | Visited → opened sign-up → started the form → created account → finished onboarding → first job email → marked applied, with step-to-step conversion |
 | **Engagement** | DAU / WAU / MAU, stickiness, 7-day retention, share of new users who customised their profile |
@@ -251,7 +251,7 @@ previous period.
 | **Activation** | Finished onboarding %, got first jobs % and median hours to them, took an action %, email → site click rate |
 | **Acquisition** | Traffic sources (referrers and `?ref=` / `?utm_source=`), top pages, devices |
 | **Value delivered** | Emails, jobs delivered, applications, apply rate; delivered vs applied per day; freshness and abroad share; application pipeline; feature use; top companies; roles searched; experience levels |
-| **Scale & health** | Time to search every company vs its 45-minute head start, response times per page, errors, memory, disk, database, search outcomes, failing sources |
+| **Scale & health** | Time to search every company vs its 2-hour head start, response times per page, errors, memory, disk, database, search outcomes, failing sources |
 | **Users** | Every account: joined, last seen, roles, **email time** (or Off), **search status** (searching now, or the latest search's result, age, new jobs and whether it was emailed), jobs delivered and applied; make or remove admins |
 
 The first account is the admin; more can be added from the Users table or with `python -m jobagent admin <email>`.
@@ -286,7 +286,7 @@ Neither feature exists yet. These buttons measure who would use them before we b
 
 ```mermaid
 flowchart LR
-    A["45 min before each hour<br/>(e.g. 18:15)"] --> B{Any user due<br/>next hour?}
+    A["2 h before each hour<br/>(e.g. 17:00)"] --> B{Any user due<br/>in 2 hours?}
     B -- no --> Z[Wait]
     B -- yes --> R{"A search under 2 h old<br/>covers their roles?"}
     R -- yes --> D
@@ -300,12 +300,13 @@ flowchart LR
     H -- no --> J[Keep them for the next run]
 ```
 
-**On time, usually.** A search of every company usually takes 15–45 minutes, so it starts **45 minutes before**
-the hour and the emails go out **on the hour**. Since every matching Workday job is read (2 Dec), a day when Workday
+**On time.** A search of every company takes 15 minutes to 2 hours, so it starts **2 hours before**
+the hour (45 minutes until 5 Dec 2026, when every user's email also moved to **19:00**) and the emails go out **on the hour**. Since every matching Workday job is read (2 Dec), a day when Workday
 rate-limits the server can stretch a search to 1–2.5 hours: the email then waits up to an hour for it, then searches
 again, and goes out late but complete (2–3 Dec: 1–4 hours late). Later hours queue behind a slow search rather than
-being skipped, and a search stuck past **3 hours** is stopped so the next hours still run. A **cut-off** that sends on time with whatever has
-been found is the top item on the [roadmap](monetization-and-growth.md#10-roadmap-now--next--later). If the server restarted in between, or a user changed their roles
+being skipped, and a search stuck past **3 hours** is stopped so the next hours still run. Since 5 Dec a **cut-off**
+stops the scheduled search **5 minutes before the hour** and the emails go out on time with what was found; companies
+it didn't reach are marked "out of time" and searched again for the next email (jobs stay eligible for 30 days). If the server restarted in between, or a user changed their roles
 or hour after the early search, those users are searched for again at the hour (their email is then a little late,
 never skipped). A search that finished **less than 2 hours ago** and covers the users' roles is reused instead of
 crawling every site again. This roughly halves the crawls; a job posted in that window arrives the next day.
@@ -327,10 +328,13 @@ crawling every site again. This roughly halves the crawls; a job posted in that 
 Many sites block automated access. Apply Pie works in layers, from the cheapest and most reliable to the heaviest:
 
 1. **Official hiring-platform APIs.** Most careers pages run on a hiring platform. Apply Pie reads the same public
-   job data those pages load: Greenhouse (102 companies), Workday (46), Ashby (34), Lever (20), SmartRecruiters (12),
+   job data those pages load: Greenhouse (102 companies), Workday (42; Accenture, Citi, Hitachi Vantara and PwC,
+   each with 500+ India jobs, were switched off on 5 Dec), Ashby (34), Lever (20), SmartRecruiters (12),
    Oracle Recruiting (JPMorgan), plus custom sources for Amazon and Atlassian. On Workday, each search asks Workday itself for India jobs only (its country filter on 31 of 46 sites, its list
    of Indian locations on the rest) and reads **every** one, with no caps; checked against a full crawl (PayPal 9/9,
-   Nike 25/25). A job's detail page is saved and reused by later searches, so Workday is only asked about new
+   Nike 25/25). A company whose India list is short (at most 3 pages per role searched, true for all 42 at 15 roles)
+   is read **once for all roles** and titles are matched here, so adding roles or users doesn't add Workday requests;
+   a longer list is searched role by role. A job's detail page is saved and reused by later searches, so Workday is only asked about new
    postings. Oracle (JPMorgan) reads every page, newest first, until jobs are older than the cut-off.
 2. **Polite behaviour.** Real browser headers, at least 0.6 s between requests to the same site, retries with
    exponential backoff, and respect for the site's "retry after" signal. All Workday sites share one pace (one
@@ -516,7 +520,7 @@ flowchart TB
         C[Caddy<br/>HTTPS, redirects]
         subgraph APP["app container (prod)"]
             WEB[FastAPI website<br/>Jinja pages]
-            SCH[Scheduler<br/>search :15 · email :00]
+            SCH[Scheduler<br/>search 2 h ahead · email :00]
             PIPE[Pipeline<br/>fetch in own low-priority process<br/>→ filter → rank → report]
             DET[Company verifier]
             CHR[Headless Chrome<br/>one at a time]
@@ -550,7 +554,7 @@ flowchart TB
 | Component | File | Responsibility |
 |---|---|---|
 | Website | `jobagent/web.py`, `templates/`, `static/` | Pages, forms, sessions, notifications, hosting the scheduler |
-| Scheduler | `web.py` (APScheduler) | At :15, searches for the users due next hour; at :00, emails them |
+| Scheduler | `web.py` (APScheduler) | 2 hours ahead, searches for the users due at that hour; at :00, emails them |
 | Pipeline | `pipeline.py` | Fetch once for all users' roles (or reuse a search under 2 h old) in a separate, lower-priority process so the website stays fast, then per-user selection, report, email and history; tracks whose search is running |
 | Source adapters | `sources.py` | One adapter per platform; turns each into a common `Job` |
 | HTTP client | `http.py` | Headers, per-site throttling, retries, browser fallback |
@@ -569,13 +573,13 @@ flowchart TB
 
 ```mermaid
 sequenceDiagram
-    participant T as Scheduler (18:15 → 19:00 IST)
+    participant T as Scheduler (17:00 → 19:00 IST)
     participant P as Pipeline
     participant A as Adapters (8 threads)
     participant Br as Browser sources (2 threads)
     participant DB as SQLite
     participant E as Email
-    T->>P: 18:15 search for users due at 19:00
+    T->>P: 17:00 search for users due at 19:00
     P->>DB: active companies + users' settings
     par API sources
         P->>A: fetch(company, roles)
@@ -680,7 +684,7 @@ admin removed are **not** brought back.
 | Item | Today |
 |---|---|
 | Companies | 221 (144 India, 77 international) |
-| Full search time on the server | Usually 15–45 min; 1–2.5 h on days Workday rate-limits the server (2–3 Dec), because every matching Workday job is now read. Shown on the admin page against the 45-minute head start; each user's search status is in the admin Users table. |
+| Full search time on the server | Usually 15–45 min; 1–2.5 h on days Workday rate-limits the server (2–3 Dec), because every matching Workday job is now read. Shown on the admin page against the 2-hour head start; each user's search status is in the admin Users table. |
 | Server under a search | 1 GB RAM and a shared CPU: the host takes 60–78% of the CPU under load (`st` in `vmstat`). Before 2 Dec, Chromium launched for every Workday rate limit pushed the website into swap and pages took 5–12 s. Now: search in its own `nice 10` process, one Chromium at a time (a rate-limited company gets one reused page, only as a last resort), `vm.swappiness=10`. Measured during a search after the change: slowest 5% of pages 20 s → 6 s, worst 40 s → 7.8 s; the admin dashboard is still 4–8 s, and a full search takes ~31 min because it backs off on rate limits |
 | Users | 6 accounts (4 Dec 2026); designed for tens. One search per delivery hour, shared by everyone due then and reused within 2 hours. |
 | Data | One SQLite file (well under 1 MB today); gzip backups, newest 10 kept. See [Storage](#96-storage-and-housekeeping). |
@@ -846,7 +850,7 @@ Both sites run in **private mode** (`PRIVATE_MODE=1`, set per site in `deploy/st
 | **Abroad only with stated relocation** | Matches the "only with relocation" requirement; avoids false hope | Misses companies that relocate without saying so in the posting |
 | **Verify before adding a company** | Bad sources never pollute results | Adding takes a minute and sometimes a confirmation |
 | **Fetch once, filter per user** | Cheap on a tiny server; polite to sites | Everyone due in a window shares one search |
-| **Search early, email on the hour** | Emails arrive exactly at the chosen time | Jobs posted in the last 45 minutes wait a day |
+| **Search early, email on the hour** | Emails arrive exactly at the chosen time | Jobs posted in the last 2 hours wait a day |
 | **Reuse a search under 2 hours old** | About half the crawls; "Search now" is often instant | A job posted in that window arrives the next day |
 | **Server-rendered pages, little JavaScript** | Fast, simple, works without JS | Less "app-like" interactivity |
 | **Free hosting (Oracle Always Free)** | ₹0 running cost | 1 GB RAM limits heavy browser scraping |
@@ -871,7 +875,7 @@ Both sites run in **private mode** (`PRIVATE_MODE=1`, set per site in `deploy/st
 | Small, shared CPU | The free Micro VM has 1 GB and loses most of its CPU to the host under load; searches compete with the website | Search isolated at low priority, lighter fetching. Moving to a free Ampere A1 (this account's limit: 2 cores / 12 GB); Oracle has been out of capacity in Mumbai, so an automatic retry has been running since 4 Dec |
 | Idle reclaim | Oracle can reclaim idle Always Free VMs | Daily activity; upgrading to Pay-As-You-Go (still free) removes the risk |
 | Sign-up bursts | Each new user's first search can need a full search; many sign-ups at once queue up | Queued searches reuse a recent one when it covers the roles; a separate worker for the new user's roles is on the roadmap |
-| Rate limits | Workday limits each server address across all its customers; reading every matching job means many requests, and a bad day delays emails by hours | One shared Workday pace, back-off, retry after a pause, then one browser page per company; job details saved for 30 days; India filter from Workday itself. Next: delivery cut-off, stop-early paging (verified), shared role searches |
+| Rate limits | Workday limits each server address across all its customers; reading every matching job means many requests, and a bad day delays emails by hours | One shared Workday pace, back-off, retry after a pause, then one browser page per company; job details saved for 30 days; India filter from Workday itself. Since 5 Dec: one read per company for all roles, the 4 biggest Workday companies off, and a cut-off 5 min before the email hour. Next: stop-early paging (verified) |
 | Terms of use | Some careers sites' terms forbid automated access, mainly a risk for the 4 browser-read sites | Prefer official job-board feeds; legal review before public launch |
 | Role coverage | The company list leans towards tech and product employers; some roles (e.g. healthcare, retail) will see few matches | Use the "roles visitors want" chart to add companies for unmet demand |
 | Anonymous events | Landing events can be spammed | Same-site check, bot filter and a 150-per-visitor daily cap |
@@ -915,6 +919,7 @@ Product backlog beyond that roadmap:
 | 26 Nov 2026 | Trustworthy visitor numbers | Scanners and access-code-page-only visits left out of visitor counts; crawlers can read `noindex`; temporary 7-day access log with `make access-report`; deploys now really apply web server config changes |
 | 30 Nov 2026 | 221 companies | 103 more: global product companies with India offices, Indian startups, multinationals' India tech centres (Workday), relocation-friendly employers; each checked against its live job board |
 | 30 Nov 2026 | On-time emails | Search starts 45 min early and emails go out exactly on the hour; the admin page now times the search itself |
+| 5 Dec 2026 | Everyone at 19:00 | Every user's email moved to 19:00 and the search now starts 2 hours early, since Workday's rate limits stretch it past 45 minutes |
 | 30 Nov 2026 | Audit fixes | Broken referral template no longer breaks the Jobs page or email; Manila "NCR" no longer counted as India; fair per-role Workday lookups; public-only company links and admin-only browser; Playwright 1.65; search reuse; Settings checks; password needed to change login email; unused Hugging Face backup removed |
 | 30 Nov 2026 | Per-person search status | Only the person searching sees "search running"; "Search now" queues instead of being refused |
 | 2 Dec 2026 | Careers-page links | Every company on the Companies tab opens its careers page; all 221 links checked |

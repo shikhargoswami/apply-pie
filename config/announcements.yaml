@@ -84,3 +84,19 @@ announcements:
       the companies you pick tell us where to find referrers first.
     cta_label: Open my jobs
     cta_path: /jobs?ref=announcement
+
+  - id: 2026-12-email-at-7pm
+    date: 2026-12-05
+    subject: "Apply Pie: your daily jobs email now arrives at 7 PM"
+    title: "Your daily email now comes at 7 PM, on time"
+    what: >-
+      We now start searching every company's careers page two hours before your email, instead of 45 minutes, so the
+      full search finishes in time. Everyone's email time is now 7:00 PM IST.
+    how:
+      - Nothing to do: your next email arrives at 7:00 PM IST.
+      - Prefer another time? Open Settings, change "Time (IST)", and Save.
+    why: >-
+      Some company sites make us slow down, which sometimes made emails late. Starting earlier means the email arrives
+      when you expect it, with every new job we found.
+    cta_label: Check my email time
+    cta_path: /settings?ref=announcement

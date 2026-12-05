@@ -42,6 +42,9 @@ class Blocked(Exception):
     pass
 
 
+OUT_OF_TIME = "out of time: searched again for the next email"
+
+
 class Http:
     def __init__(self, timeout: float = 25.0, retries: int = 3):
         self.retries = retries
@@ -50,6 +53,7 @@ class Http:
         self.browser_on_rate_limit = False  # set only for the final retry of still-limited companies
         self._session = None  # (origin, browser.Session) reused during that retry
         self._lock = threading.Lock()
+        self.deadline: float | None = None  # epoch seconds: past it, every request fails (the email cut-off)
 
     def _headers(self, extra: dict | None) -> dict:
         h = {
@@ -75,6 +79,8 @@ class Http:
 
     def request(self, method: str, url: str, *, json_body=None, params=None,
                 headers: dict | None = None, browser_origin: str | None = None) -> httpx.Response | dict:
+        if self.deadline is not None and time.time() >= self.deadline:
+            raise Blocked(OUT_OF_TIME)
         if self.browser_on_rate_limit and self._session and self._session[0] == browser_origin:
             return self._session[1].fetch(method, url, json_body, params)  # this company already needed it
         last_exc: Exception | None = None

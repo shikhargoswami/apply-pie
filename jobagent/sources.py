@@ -170,27 +170,41 @@ def _india_facets(facets: list) -> dict:
     return dict([max(places.items(), key=lambda kv: len(kv[1]))]) if places else {}
 
 
+# Reading a company's whole India list once costs ceil(jobs / 20) requests, whatever the number of roles; a
+# keyword search costs 1+ request per role. The whole list is read when it is at most this many pages per role.
+# shortcut: a fixed ratio, not measured per company; tune it if the admin page shows slow Workday searches.
+WORKDAY_PAGES_PER_ROLE = 3
+
+
 def workday(c: dict, ctx: Ctx) -> list[Job]:
-    """For India searches, Workday itself filters to India (country or India locations), so every India job
-    for a role is read, with no caps and no detail pages for jobs elsewhere."""
+    """For India searches, Workday itself filters to India (country or India locations), so every India job is
+    read, with no caps and no detail pages for jobs elsewhere. A company with a short India list is read once for
+    all roles (titles matched here); a long one is searched role by role."""
     host, tenant, site = c["host"], c["tenant"], c["site"]
     api = f"https://{host}/wday/cxs/{tenant}/{site}"
     origin = c.get("origin") or f"https://{host}/{site}"
+
+    def post(body):
+        return ctx.http.post_json(f"{api}/jobs", body, browser_origin=origin)
+
     seen, jobs = set(), []
-    for role in ctx.roles:
-        body = {"appliedFacets": {}, "limit": 20, "offset": 0, "searchText": role}
-        page = ctx.http.post_json(f"{api}/jobs", body, browser_origin=origin)
-        if ctx.india_filter and page.get("facets"):
-            india = _india_facets(page["facets"])
+    # shortcut: without Workday filters (verification, abroad searches) stop at 200 results per role;
+    # raise it if an international Workday company is added.
+    queries, india, last, listing = ctx.roles, {}, c.get("max_results", 200), None
+    if ctx.india_filter:
+        everything = post({"appliedFacets": {}, "limit": 20, "offset": 0, "searchText": ""})
+        if everything.get("facets"):
+            india = _india_facets(everything["facets"])
             if not india:
-                continue  # no India location among this role's results
-            body["appliedFacets"] = india
-            page = ctx.http.post_json(f"{api}/jobs", body, browser_origin=origin)
+                return []  # no job in India at all
             last = 5000  # India-only results: read them all
-        else:
-            # shortcut: without Workday filters (verification, abroad searches) stop at 200 results per role;
-            # raise it if an international Workday company is added.
-            last = c.get("max_results", 200)
+            listing = post({"appliedFacets": india, "limit": 20, "offset": 0, "searchText": ""})
+            total = listing.get("total")
+            if total is not None and -(-total // 20) <= WORKDAY_PAGES_PER_ROLE * len(ctx.roles):
+                queries = [""]  # one pass over the India list serves every role
+    for query in queries:
+        body = {"appliedFacets": india, "limit": 20, "offset": 0, "searchText": query}
+        page = listing if query == "" and listing is not None else post(body)
         while True:
             postings = page.get("jobPostings") or []
             for p in postings:
