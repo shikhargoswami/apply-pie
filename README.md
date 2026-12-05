@@ -19,7 +19,7 @@ cheapest real test, verdict): [docs/diligence-premortem.md](docs/diligence-premo
 [docs/interview-prep.md](docs/interview-prep.md)
 
 Apply Pie is a job-discovery service for **any role**: engineering, product, data, design, marketing, sales,
-operations and more. Every day it checks the **official careers sites** of 221 companies in India and abroad. It
+operations and more. Every day it checks the **official careers sites** of 216 companies in India and abroad. It
 keeps only **new** jobs that match the user's roles and experience (nothing already sent is ever repeated) and
 sends them at their chosen time (default **7 PM IST**). They arrive as an email with an Excel sheet and as a
 shortlist on the website:
@@ -71,9 +71,12 @@ Each user has their own settings, emailed-job history, applied list and reports.
 **Delivery timing.** The search for the users due at an hour starts 2 hours early (at :00; 45 minutes until 5 Dec 2026,
 when everyone's email moved to 19:00) and their emails go out on the hour. A search usually takes 15 minutes to 2 hours, but since every matching Workday job is read (2 Dec), a day
 when Workday rate-limits the server can stretch it past the hour; the email then goes out as soon as the search ends
-(it waits up to an hour, then searches again). Later hours queue behind a slow search instead of being skipped,
-and a search stuck past 3 hours is stopped. Accounts whose email isn't confirmed aren't searched for until it is. A cut-off that sends on time with whatever was found is on the
-roadmap. A search under 2 hours old that covers
+(it waits up to an hour, then searches again). Since 5 Dec a **cut-off** stops the scheduled search 5 minutes before
+the hour: companies it didn't reach are marked "out of time" and searched again for the next email (jobs stay eligible for
+30 days, so they arrive a day late, not never). Later hours queue behind a slow search instead of being skipped,
+and a search stuck past 3 hours is stopped. Accounts whose email isn't confirmed aren't searched for until it is.
+On Workday, a company whose India list is short (at most 3 pages per role searched) is read once for all roles and
+matched here; a long one is searched role by role. A search under 2 hours old that covers
 the roles is reused instead of crawling again; a job posted in that window arrives the next day. "Search now" queues
 behind a running search instead of being refused, and only the person who asked sees "search running".
 

@@ -24,6 +24,7 @@ def calls(db, monkeypatch):
     def fake_fetch(companies, ctx):
         result = [SourceResult("Acme", "greenhouse", [])]
         seen["fetch"].append((ctx.roles, result))
+        seen.setdefault("deadline", []).append(ctx.http.deadline)
         return result
 
     monkeypatch.setattr(pipeline, "fetch_all", fake_fetch)
@@ -44,6 +45,7 @@ def test_search_runs_ahead_and_is_delivered_on_the_hour(db, calls):
     pipeline.prefetch_ahead(AHEAD)
     assert len(calls["fetch"]) == 1 and not calls["deliver"]        # searched once for both, nothing sent
     assert sorted(calls["fetch"][0][0]) == ["Data Analyst", "Product Manager"]
+    assert calls["deadline"] == [AT_1900.timestamp() - pipeline.CUTOFF_MARGIN]  # stops in time for 19:00
     pipeline.deliver_scheduled(AT_1900)
     assert len(calls["fetch"]) == 1                                 # no second search at 19:00
     prefetched = calls["fetch"][0][1]
@@ -174,11 +176,11 @@ def test_overlapping_hours_still_email_everyone(calls, db, monkeypatch):
     assert sorted(uid for uid, _ in calls["deliver"]) == [u17, u18] and len(calls["fetch"]) == 1
 
 
-def _quick_search(companies, roles, max_age):  # module level, so the spawned child can import it
+def _quick_search(companies, roles, max_age, deadline=None):  # module level, so the spawned child can import it
     return [SourceResult("Acme", "greenhouse", [])]
 
 
-def _stuck_search(companies, roles, max_age):
+def _stuck_search(companies, roles, max_age, deadline=None):
     import time
     time.sleep(120)
 

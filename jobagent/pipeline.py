@@ -22,7 +22,7 @@ from datetime import datetime, timedelta, timezone
 
 from . import analytics, emails, store
 from .config import PREFETCH_MINUTES, REPORTS_DIR
-from .http import Http
+from .http import OUT_OF_TIME, Http
 from .mailer import send_report, mail_configured
 from .matching import build_title_matcher, experience_matches, format_experience, parse_experience
 from .models import Job, SourceResult
@@ -38,14 +38,25 @@ _prefetch_ready: dict[str, threading.Event] = {}
 # The latest full search. Reusing it spares the careers sites (and the 1 GB server) a crawl every hour;
 # the cost is that a job posted in the meantime arrives in the next day's email.
 REUSE_MINUTES = 120
+# The scheduled search stops this long before the email hour, leaving time to finish the companies in progress
+# and send every email on the hour. Companies it didn't reach are searched again for the next email.
+CUTOFF_MARGIN = 5 * 60  # seconds
 _last: dict | None = None
 # Users who asked for a search ("Search now", finishing sign-up) that is queued or running.
 # Only they see "searching"; everyone else can keep using the site normally.
 _running_for: set[int] = set()
 
 
+def _time_left(ctx) -> float:
+    deadline = getattr(getattr(ctx, "http", None), "deadline", None)
+    return float("inf") if deadline is None else deadline - time.time()
+
+
 def fetch_company(c: dict, ctx: Ctx) -> SourceResult:
     res = SourceResult(c["name"], c["ats"])
+    if _time_left(ctx) <= 0:  # the email cut-off: not searched today, so the next search includes its jobs
+        res.error = f"Blocked: {OUT_OF_TIME}"
+        return res
     try:
         res.jobs = apply_region(c, ADAPTERS[c["ats"]](c, ctx_for(c, ctx)))
     except Exception as e:  # one broken site must never kill the whole run
@@ -65,9 +76,11 @@ def _child_init() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s [search] %(message)s")
 
 
-def _fetch_here(companies: list[dict], roles: list[str], max_age: int) -> list[SourceResult]:
+def _fetch_here(companies: list[dict], roles: list[str], max_age: int,
+                deadline: float | None = None) -> list[SourceResult]:
     ctx = Ctx(roles=roles, title_ok=build_title_matcher(roles, []), http=Http(), max_age_days=max_age,
               details=store.JobDetails())
+    ctx.http.deadline = deadline
     return fetch_all(companies, ctx)
 
 
@@ -76,12 +89,12 @@ def _fetch_here(companies: list[dict], roles: list[str], max_age: int) -> list[S
 SEARCH_TIMEOUT = 3 * 3600
 
 
-def _fetch(companies: list[dict], roles: list[str], max_age: int) -> list[SourceResult]:
+def _fetch(companies: list[dict], roles: list[str], max_age: int, deadline: float | None = None) -> list[SourceResult]:
     if not SEARCH_IN_CHILD:
-        return _fetch_here(companies, roles, max_age)
+        return _fetch_here(companies, roles, max_age, deadline)
     pool = multiprocessing.get_context("spawn").Pool(1, initializer=_child_init)
     try:
-        return pool.apply_async(_fetch_here, (companies, roles, max_age)).get(timeout=SEARCH_TIMEOUT)
+        return pool.apply_async(_fetch_here, (companies, roles, max_age, deadline)).get(timeout=SEARCH_TIMEOUT)
     finally:
         pool.terminate()  # the result is in hand, or the child is stuck: either way it goes
 
@@ -103,7 +116,7 @@ def fetch_all(companies: list[dict], ctx: Ctx) -> list[SourceResult]:
         limited = [i for i, r in enumerate(results) if "429" in (r.error or "")]
         if limited:
             log.info("retrying %d rate-limited companies after %ds", len(limited), RATE_LIMIT_PAUSE)
-            time.sleep(RATE_LIMIT_PAUSE)
+            time.sleep(max(0.0, min(RATE_LIMIT_PAUSE, _time_left(ctx))))
             for i in limited:
                 results[i] = fetch_company(api[i], ctx)
             still = [i for i in limited if "429" in (results[i].error or "")]
@@ -204,8 +217,9 @@ def deliver(user: dict, results: list[SourceResult], send_email: bool, mark_seen
         return {"user": user["email"], "status": "failed", "message": str(e)}
 
 
-def _search(users: list[dict], only: list[str] | None = None) -> dict:
-    """Fetch every company once for the union of these users' roles."""
+def _search(users: list[dict], only: list[str] | None = None, deadline: float | None = None) -> dict:
+    """Fetch every company once for the union of these users' roles. Past the deadline (epoch seconds), companies
+    not yet read are skipped, so the email still goes out on time; the next search includes them."""
     all_settings = [store.user_settings(u) for u in users]
     roles = sorted({r for s in all_settings for r in s["roles"]})
     max_age = max(int(s["max_age_days"]) for s in all_settings)
@@ -214,7 +228,7 @@ def _search(users: list[dict], only: list[str] | None = None) -> dict:
         wanted = {o.lower() for o in only}
         companies = [c for c in companies if c["name"].lower() in wanted]
     started = time.monotonic()
-    results = _fetch(companies, roles, max_age)
+    results = _fetch(companies, roles, max_age, deadline)
     seconds = time.monotonic() - started
     if not only:
         store.record_source_health(
@@ -230,13 +244,13 @@ def _covers(search: dict | None, users: list[dict]) -> bool:
                                 for s in map(store.user_settings, users))
 
 
-def _search_or_reuse(users: list[dict], only: list[str] | None = None) -> dict:
+def _search_or_reuse(users: list[dict], only: list[str] | None = None, deadline: float | None = None) -> dict:
     """Call with _run_lock held."""
     global _last
     if not only and _last and time.monotonic() - _last["at"] < REUSE_MINUTES * 60 and _covers(_last, users):
         log.info("reusing the search from %.0f min ago", (time.monotonic() - _last["at"]) / 60)
         return _last
-    found = _search(users, only)
+    found = _search(users, only, deadline)
     if not only:
         _last = found
     return found
@@ -293,7 +307,7 @@ def prefetch_ahead(now: datetime | None = None) -> None:
         with _run_lock:  # waits for a manual run that is still going
             log.info("prefetching %s IST for users %s", slot, due)
             _running_for.update(due)  # their Jobs page and the admin page show "searching"
-            _prefetched[slot] = _search_or_reuse(_runnable(due))
+            _prefetched[slot] = _search_or_reuse(_runnable(due), deadline=target.timestamp() - CUTOFF_MARGIN)
     except Exception:
         log.exception("prefetch for %s failed; delivery will search again", slot)
     finally:

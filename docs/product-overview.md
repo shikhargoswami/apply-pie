@@ -300,12 +300,13 @@ flowchart LR
     H -- no --> J[Keep them for the next run]
 ```
 
-**On time, usually.** A search of every company takes 15 minutes to 2 hours, so it starts **2 hours before**
+**On time.** A search of every company takes 15 minutes to 2 hours, so it starts **2 hours before**
 the hour (45 minutes until 5 Dec 2026, when every user's email also moved to **19:00**) and the emails go out **on the hour**. Since every matching Workday job is read (2 Dec), a day when Workday
 rate-limits the server can stretch a search to 1–2.5 hours: the email then waits up to an hour for it, then searches
 again, and goes out late but complete (2–3 Dec: 1–4 hours late). Later hours queue behind a slow search rather than
-being skipped, and a search stuck past **3 hours** is stopped so the next hours still run. A **cut-off** that sends on time with whatever has
-been found is the top item on the [roadmap](monetization-and-growth.md#10-roadmap-now--next--later). If the server restarted in between, or a user changed their roles
+being skipped, and a search stuck past **3 hours** is stopped so the next hours still run. Since 5 Dec a **cut-off**
+stops the scheduled search **5 minutes before the hour** and the emails go out on time with what was found; companies
+it didn't reach are marked "out of time" and searched again for the next email (jobs stay eligible for 30 days). If the server restarted in between, or a user changed their roles
 or hour after the early search, those users are searched for again at the hour (their email is then a little late,
 never skipped). A search that finished **less than 2 hours ago** and covers the users' roles is reused instead of
 crawling every site again. This roughly halves the crawls; a job posted in that window arrives the next day.
@@ -327,10 +328,13 @@ crawling every site again. This roughly halves the crawls; a job posted in that 
 Many sites block automated access. Apply Pie works in layers, from the cheapest and most reliable to the heaviest:
 
 1. **Official hiring-platform APIs.** Most careers pages run on a hiring platform. Apply Pie reads the same public
-   job data those pages load: Greenhouse (102 companies), Workday (46), Ashby (34), Lever (20), SmartRecruiters (12),
+   job data those pages load: Greenhouse (102 companies), Workday (42; Accenture, Citi, Hitachi Vantara and PwC,
+   each with 500+ India jobs, were switched off on 5 Dec), Ashby (34), Lever (20), SmartRecruiters (12),
    Oracle Recruiting (JPMorgan), plus custom sources for Amazon and Atlassian. On Workday, each search asks Workday itself for India jobs only (its country filter on 31 of 46 sites, its list
    of Indian locations on the rest) and reads **every** one, with no caps; checked against a full crawl (PayPal 9/9,
-   Nike 25/25). A job's detail page is saved and reused by later searches, so Workday is only asked about new
+   Nike 25/25). A company whose India list is short (at most 3 pages per role searched, true for all 42 at 15 roles)
+   is read **once for all roles** and titles are matched here, so adding roles or users doesn't add Workday requests;
+   a longer list is searched role by role. A job's detail page is saved and reused by later searches, so Workday is only asked about new
    postings. Oracle (JPMorgan) reads every page, newest first, until jobs are older than the cut-off.
 2. **Polite behaviour.** Real browser headers, at least 0.6 s between requests to the same site, retries with
    exponential backoff, and respect for the site's "retry after" signal. All Workday sites share one pace (one
@@ -871,7 +875,7 @@ Both sites run in **private mode** (`PRIVATE_MODE=1`, set per site in `deploy/st
 | Small, shared CPU | The free Micro VM has 1 GB and loses most of its CPU to the host under load; searches compete with the website | Search isolated at low priority, lighter fetching. Moving to a free Ampere A1 (this account's limit: 2 cores / 12 GB); Oracle has been out of capacity in Mumbai, so an automatic retry has been running since 4 Dec |
 | Idle reclaim | Oracle can reclaim idle Always Free VMs | Daily activity; upgrading to Pay-As-You-Go (still free) removes the risk |
 | Sign-up bursts | Each new user's first search can need a full search; many sign-ups at once queue up | Queued searches reuse a recent one when it covers the roles; a separate worker for the new user's roles is on the roadmap |
-| Rate limits | Workday limits each server address across all its customers; reading every matching job means many requests, and a bad day delays emails by hours | One shared Workday pace, back-off, retry after a pause, then one browser page per company; job details saved for 30 days; India filter from Workday itself. Next: delivery cut-off, stop-early paging (verified), shared role searches |
+| Rate limits | Workday limits each server address across all its customers; reading every matching job means many requests, and a bad day delays emails by hours | One shared Workday pace, back-off, retry after a pause, then one browser page per company; job details saved for 30 days; India filter from Workday itself. Since 5 Dec: one read per company for all roles, the 4 biggest Workday companies off, and a cut-off 5 min before the email hour. Next: stop-early paging (verified) |
 | Terms of use | Some careers sites' terms forbid automated access, mainly a risk for the 4 browser-read sites | Prefer official job-board feeds; legal review before public launch |
 | Role coverage | The company list leans towards tech and product employers; some roles (e.g. healthcare, retail) will see few matches | Use the "roles visitors want" chart to add companies for unmet demand |
 | Anonymous events | Landing events can be spammed | Same-site check, bot filter and a 150-per-visitor daily cap |
