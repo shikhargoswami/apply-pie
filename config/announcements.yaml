@@ -87,16 +87,19 @@ announcements:
 
   - id: 2026-12-email-at-7pm
     date: 2026-12-05
-    subject: "Apply Pie: your daily jobs email now arrives at 7 PM"
-    title: "Your daily email now comes at 7 PM, on time"
+    subject: "Your new jobs now arrive at 7 PM, the best time to apply"
+    title: "Your daily jobs, every evening at 7 PM"
     what: >-
-      We now start searching every company's careers page two hours before your email, instead of 45 minutes, so the
-      full search finishes in time. Everyone's email time is now 7:00 PM IST.
+      From today, your Apply Pie email arrives at 7:00 PM IST, every day, on the dot. By 7 PM companies have
+      posted the day's new roles, so one email gives you everything that went live that day, freshest first.
     how:
-      - Nothing to do: your next email arrives at 7:00 PM IST.
+      - Nothing to do. Your next email arrives at 7:00 PM IST.
+      - Read it after work, apply to the best matches that evening, and use the referral message for the ones you
+        really want.
       - Prefer another time? Open Settings, change "Time (IST)", and Save.
     why: >-
-      Some company sites make us slow down, which sometimes made emails late. Starting earlier means the email arrives
-      when you expect it, with every new job we found.
+      Most jobs are posted during the working day, and the people who apply first are the ones recruiters see first.
+      At 7 PM you get the whole day's new jobs at once, when you have time to apply properly, and your application
+      is waiting when recruiters start screening the next morning.
     cta_label: Check my email time
     cta_path: /settings?ref=announcement
