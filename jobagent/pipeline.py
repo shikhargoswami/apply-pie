@@ -4,7 +4,7 @@ Companies are fetched once for the union of everyone's roles; each user then get
 their own filtering, history (never resent), report and email.
 
 Scheduled emails go out exactly on the hour each user picked: the search for an hour's users
-starts config.PREFETCH_MINUTES earlier (prefetch_next_hour) and the results are delivered at :00
+starts config.PREFETCH_MINUTES earlier (prefetch_ahead) and the results are delivered at :00
 (deliver_scheduled). If nothing was prefetched (e.g. the server restarted in between), or a
 user's choices changed after the search, delivery falls back to searching right then.
 
@@ -21,7 +21,7 @@ import time
 from datetime import datetime, timedelta, timezone
 
 from . import analytics, emails, store
-from .config import REPORTS_DIR
+from .config import PREFETCH_MINUTES, REPORTS_DIR
 from .http import Http
 from .mailer import send_report, mail_configured
 from .matching import build_title_matcher, experience_matches, format_experience, parse_experience
@@ -279,11 +279,11 @@ def _slot(at: datetime) -> str:
     return at.astimezone(IST).strftime("%Y-%m-%d %H")
 
 
-def prefetch_next_hour(now: datetime | None = None) -> None:
-    """Runs config.PREFETCH_MINUTES before each hour: search for the users due at the next hour, so that
-    deliver_scheduled can email them the moment the hour starts."""
+def prefetch_ahead(now: datetime | None = None) -> None:
+    """Runs every hour, config.PREFETCH_MINUTES before the hour it searches for (17:00 for 19:00 with 120):
+    search for the users due then, so that deliver_scheduled can email them the moment that hour starts."""
     now = (now or datetime.now(IST)).astimezone(IST)
-    target = now.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
+    target = (now + timedelta(minutes=PREFETCH_MINUTES)).replace(minute=0, second=0, microsecond=0)
     slot = _slot(target)
     due = _due(target.hour)
     if not due:

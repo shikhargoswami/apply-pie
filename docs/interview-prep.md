@@ -418,7 +418,7 @@ Talking point: `visitor` is a daily-rotating hash (no cookies, no stored IPs), s
 - **Search:** once for everyone due in a window, for the union of their roles; adapters per job-board system; jobs
   filtered per user (role, experience, location, age, already sent), ranked by freshness, emailed with an Excel
   sheet.
-- **Timing:** search starts 45 minutes early; emails at :00; a search under 2 hours old is reused.
+- **Timing:** search starts 2 hours early (45 minutes until 5 Dec 2026); emails at :00; a search under 2 hours old is reused.
 - **Ops:** dev and prod sites, tests before every deploy, DB backup, health check, automatic rollback, tagged
   releases.
 

@@ -31,7 +31,7 @@ from .detect import careers_url, count_matching, describe, verify_company
 from .housekeeping import REPORT_DAYS
 from .mailer import send_report, mail_configured
 from .models import Job
-from .pipeline import deliver_scheduled, is_running_for, prefetch_next_hour, run
+from .pipeline import deliver_scheduled, is_running_for, prefetch_ahead, run
 from .report import referral_message
 
 log = logging.getLogger(__name__)
@@ -64,7 +64,7 @@ async def lifespan(_app):
         # PREFETCH_MINUTES early, and the emails go out on the hour. max_instances: while one hour's search runs
         # long, the next hours must still start (they queue on pipeline's run lock); with the default of 1 the
         # scheduler silently skipped them and those users got no email that day (2–3 Dec 2026).
-        scheduler.add_job(prefetch_next_hour, CronTrigger(minute=60 - PREFETCH_MINUTES), id="prefetch",
+        scheduler.add_job(prefetch_ahead, CronTrigger(minute=-PREFETCH_MINUTES % 60), id="prefetch",
                           replace_existing=True, misfire_grace_time=600, coalesce=True, max_instances=SCHEDULE_DEPTH)
         scheduler.add_job(deliver_scheduled, CronTrigger(minute=0), id="hourly", replace_existing=True,
                           misfire_grace_time=1800, coalesce=True, max_instances=SCHEDULE_DEPTH)
