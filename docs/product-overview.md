@@ -399,9 +399,10 @@ single user).
 4. **Cut-off at 18:55.** Companies the search hasn't reached by then are marked "out of time" and searched again
    for the next email. Jobs stay eligible for 30 days, so they arrive a day late, not never.
 
-**Results so far.** First search on the new code (5 Dec, 11:35, 7 roles): first pass **12 min**, rate-limited
-companies **15** (was 45 the same morning), 8 needing the browser rescue (was most of 45). The first scheduled 19:00
-run for all users is on 5 Dec; its time is on the admin page.
+**Results so far.** First search on the new code (5 Dec, 11:35, 7 roles): **28 min in total** (1 h 44 min for a
+7-role search on 4 Dec), status "ok" (nothing missing), first pass 12 min. Workday requests **824 → 470**, refused
+**449 → 174** (54% → 37%), rate-limited companies **45 → 15**. The first scheduled 19:00 run for all users is on
+5 Dec; its time is on the admin page.
 
 **Trade-offs accepted.** Accenture's jobs are gone (852 matches on 4 Dec). Jobs posted in the 2 hours before the
 email arrive the next day. On a bad Workday day some companies arrive a day late. A deploy between 17:00 and 19:00
