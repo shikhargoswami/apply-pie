@@ -59,6 +59,7 @@ code. It's how product people increasingly ship, and hiding it is a risk if they
 | Browser-only sites, overlapped with the rest of the search | 4 sites took **36 min** on dev; free memory never below **224 MB** | dev measurement, 4 Dec |
 | Waitlist (fake-door) sign-ups | **0 of 6** accounts, first day (4 Dec) | admin dashboard |
 | Search time by stage, 5 Dec (7 roles, old code) | First pass **9 min**; Workday retries **1 h+**: **449 of 824** Workday requests refused, **45 of 46** companies | prod log |
+| One 7-role search, before → after 5 Dec | **1 h 44 min → 28 min**; Workday requests 824 → 470; refused 54% → 37% | prod log |
 | Workday requests for 15 roles, per company | role by role **30+** → once per company **3** (PayPal), **5** (Nike) | live test, 5 Dec |
 | Workday India job counts | Accenture 2,000+, Citi 895, Hitachi Vantara 773, PwC 555; other 42: 13–367 | measured, 5 Dec |
 | Automated tests | **176**, run before every deploy and in CI | `make check` |
@@ -284,7 +285,8 @@ Short STAR-L versions. Pick 3–4 to know cold; they answer most behavioural que
   5. Shipped four changes on 5 Dec: read each Workday company **once for all roles** (PayPal 3 requests instead
      of 30+ at 15 roles); switched off the 4 giants; everyone at **19:00** with the search starting at 17:00; a
      **cut-off at 18:55** that sends on time and searches unfinished companies next time.
-- **R:** First run on the new code: first pass 12 min, rate-limited companies **45 → 15**. Search cost no longer
+- **R:** First run on the new code: **28 min** end to end (1 h 44 min the day before), complete ("ok"); Workday
+  requests 824 → 470, refused 449 → 174, rate-limited companies **45 → 15**. Search cost no longer
   grows with users or roles. 176 automated tests, including both Workday read modes and the cut-off.
 - **L:** "It used to be fast" is a hypothesis, not a fix; the old speed was hiding lost data. Measure where the time
   goes before choosing. Make the trade-off explicit: we gave up one company (Accenture) and same-day delivery for
