@@ -209,7 +209,7 @@ def test_the_interviewer_voice(client, db, live, monkeypatch):
 
     monkeypatch.setenv("AZURE_SPEECH_KEY", "test")                                 # Azure wins when both are set
     monkeypatch.setenv("AZURE_SPEECH_REGION", "centralindia")
-    assert interview.voice_name(db.get_interview(iid)) == "en-IN-" + ("NeerjaNeural" if female else "PrabhatNeural")
+    assert interview.voice_name(db.get_interview(iid)) == ("en-IN-Aarti" if female else "en-IN-Arjun") + ":DragonHDLatestNeural"
     signup(client, email="b@example.com")
     assert client.get(f"/interview/{iid}/voice/{done['turn']}").status_code == 404       # only your own
 

@@ -435,7 +435,7 @@ def resumable(iv: dict) -> bool:
 # ---------------------------------------------------------------- the interviewer's voice (Azure or Google)
 
 TTS_URL = "https://texttospeech.googleapis.com/v1/text:synthesize"
-VOICES = {"azure": ("en-IN-NeerjaNeural", "en-IN-PrabhatNeural"),  # (female, male) defaults
+VOICES = {"azure": ("en-IN-Aarti:DragonHDLatestNeural", "en-IN-Arjun:DragonHDLatestNeural"),  # (female, male) defaults
           "google": ("en-IN-Chirp3-HD-Kore", "en-IN-Chirp3-HD-Charon")}
 
 
