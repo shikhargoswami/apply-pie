@@ -205,10 +205,12 @@ def flash(request: Request, message: str, level: str = "ok") -> None:
     request.session["flash"] = [level, message]
 
 
-def ask(request: Request, title: str, body: str, actions: list[tuple[str, str]] = (), close: str = "Close") -> None:
-    """A call to action shown as a pop-up on the next page: actions are (button label, URL it POSTs to)."""
+def ask(request: Request, title: str, body: str, actions: list[tuple] = (), close: str = "Close") -> None:
+    """A call to action shown as a pop-up on the next page: actions are (button label, URL it POSTs to),
+    optionally with a dict of form fields to send."""
     request.session["dialog"] = {"title": title, "body": body, "close": close,
-                                 "actions": [{"label": label, "url": url} for label, url in actions]}
+                                 "actions": [{"label": a[0], "url": a[1], "fields": a[2] if len(a) > 2 else {}}
+                                             for a in actions]}
 
 
 def back(path: str) -> RedirectResponse:
@@ -589,6 +591,7 @@ def jobs_page(request: Request, user=Depends(current_user)):
     waitlist = store.user_waitlist(user["id"])
     return render(request, "jobs.html", user, jobs=jobs, runs=runs, fresh=sum(j["p"] == "P1" for j in jobs),
                   on_pro_list=("pro", "") in waitlist, referral_asked={c for f, c in waitlist if f == "referral"},
+                  practice_asked={c for f, c in waitlist if f == "interview"},
                   applied_count=len(applied), checklist=None if all(d for _, d in checklist) else checklist,
                   welcome=request.query_params.get("welcome") == "1")
 
@@ -602,16 +605,22 @@ def mark_applied(job_id: int, request: Request, applied: bool = Form(True), user
 
 
 @app.post("/waitlist")
-def waitlist_join(request: Request, feature: str = Form(...), company: str = Form(""), user=Depends(current_user)):
-    """"Get Pro" and "Request a referral" before they exist: measures who would use them, and who to tell first."""
-    company = " ".join(company.split())[:80] if feature == "referral" else ""
+def waitlist_join(request: Request, feature: str = Form(...), company: str = Form(""), next: str = Form("/jobs"),
+                  user=Depends(current_user)):
+    """"Get Pro", "Request a referral" and practice interviews before they exist: measures who would use them,
+    and who to tell first."""
+    company = " ".join(company.split())[:80] if feature in ("referral", "interview") else ""
     if feature not in store.WAITLIST_FEATURES or (feature == "referral" and not company):
         raise HTTPException(400)
     if store.join_waitlist(user["id"], feature, company):
         analytics.event(request, f"waitlist_{feature}", user["id"], meta=company or None)
-    flash(request, "You're on the Pro waitlist. We'll email you first when it launches." if feature == "pro" else
-          f"Noted: you want a referral review at {company}. We'll email you when referral reviews launch there.")
-    return back("/jobs")
+    flash(request, {
+        "pro": "You're on the Pro waitlist. We'll email you first when it launches.",
+        "referral": f"Noted: you want a referral review at {company}. We'll email you when referral reviews launch there.",
+        "interview": "You're on the practice-interview waitlist" + (f" for {company}" if company else "")
+                     + ". We'll email you first when it launches.",
+    }[feature])
+    return back(_safe_next(next))
 
 
 @app.post("/run")
@@ -643,6 +652,32 @@ def download(name: str, request: Request, user=Depends(current_user)):
     return FileResponse(path, filename=name)
 
 
+# ---------------------------------------------------------------- practice interviews (fake door, phase 0)
+
+@app.get("/interview")
+def interview_page(request: Request, user=Depends(current_user)):
+    """Coming soon: measures demand before building (docs/ai-mock-interview.md, phase 0)."""
+    asked = {c for f, c in store.user_waitlist(user["id"]) if f == "interview"}
+    jobs = store.user_jobs(user["id"], applied=True) + store.user_jobs(user["id"], applied=False, limit=200)
+    interviewing = [j["company"] for j in jobs if j.get("app_status") == "Interviewing"]
+    companies = list(dict.fromkeys(interviewing + [j["company"] for j in jobs]))[:40]
+    return render(request, "interview.html", user, tab="interview", asked=asked, companies=companies,
+                  interviewing=set(interviewing))
+
+
+def _offer_practice(request: Request, user: dict, company: str) -> None:
+    """An interview is coming up: the moment practice is worth most. Ask once per company."""
+    if any(f == "interview" and c in (company, "") for f, c in store.user_waitlist(user["id"])):
+        return
+    analytics.event(request, "interview_prompt", user["id"], meta=company[:80])
+    ask(request, f"Interview coming up at {company}?",
+        "We're building practice interviews for your exact job: an AI interviewer asks the questions this role "
+        "would face, follows up like a real one, and then shows you a scored report with what to fix. "
+        "Want early access? It's free and commits you to nothing.",
+        [("Get early access", "/waitlist", {"feature": "interview", "company": company, "next": "/applied"})],
+        close="Not now")
+
+
 # ---------------------------------------------------------------- applied
 
 @app.get("/applied")
@@ -660,14 +695,19 @@ def applied_add(request: Request, company: str = Form(...), title: str = Form(..
                                  status, notes.strip())
     analytics.event(request, "application_added", user["id"])
     flash(request, f"Added {title} at {company}.")
+    if status == "Interviewing":
+        _offer_practice(request, user, company.strip())
     return back("/applied")
 
 
 @app.post("/applied/{job_id}")
 def applied_update(job_id: int, request: Request, status: str = Form(...), notes: str = Form(""),
                    applied_on: str = Form(""), user=Depends(current_user)):
+    before = store.user_job(user["id"], job_id)
     store.update_application(user["id"], job_id, status, notes.strip(), applied_on or None)
     flash(request, "Application updated.")
+    if before and status == "Interviewing" and before["app_status"] != "Interviewing":
+        _offer_practice(request, user, before["company"])
     return back("/applied")
 
 

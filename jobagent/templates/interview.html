@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block content %}
+{# Phase 0 fake door (docs/ai-mock-interview.md): nothing is built yet; every sign-up is a vote. #}
+<div class="page-head">
+  <div><h1>Practice interviews <span class="chip">coming soon</span></h1>
+    <p class="muted">Rehearse the interview for the exact job you applied to, before the real one.</p></div>
+</div>
+{% include "_whats_new.html" %}
+
+<section class="grid-3">
+  <div class="card stack">
+    <h2 style="margin:0"><svg class="i"><use href="#i-interview"/></svg> What it will do</h2>
+    <ul class="modal-list" style="margin:0">
+      <li>An AI interviewer asks the questions <b>this role at this company</b> would ask, based on the job description</li>
+      <li>It follows up like a real one: "What did <i>you</i> do?" "What was the result?"</li>
+      <li>Behavioural and product/case rounds, 15–30 minutes, typed or spoken</li>
+      <li>Afterwards: a scored report quoting your answers, what to fix, and a stronger version of your weakest answer</li>
+    </ul>
+  </div>
+  <div class="card stack">
+    <h2 style="margin:0"><svg class="i"><use href="#i-sparkles"/></svg> How it will work</h2>
+    <ol class="modal-list" style="margin:0">
+      <li>Pick a job from your list, or mark an application "Interviewing"</li>
+      <li>Do the interview</li>
+      <li>Read your report, then practise again</li>
+    </ol>
+    <p class="muted" style="margin:0">One free practice interview a month is the plan.</p>
+  </div>
+</section>
+
+<section class="card pro-card">
+  <div style="flex:1; min-width:240px">
+    {% if asked %}
+    <div class="row" style="gap:8px"><svg class="i"><use href="#i-check"/></svg><b>You're on the waitlist</b></div>
+    <p class="muted" style="margin:6px 0 0">We'll email you first when practice interviews launch
+      {%- set named = asked|reject("equalto", "")|list %}{% if named %}, starting with {{ named|join(", ") }}{% endif %}.
+      Add another company below if you like.</p>
+    {% else %}
+    <b>Want early access?</b>
+    <p class="muted" style="margin:6px 0 0">Free, and commits you to nothing. Tell us which interview you'd practise first, so we build for it.</p>
+    {% endif %}
+  </div>
+  <form method="post" action="/waitlist" class="row" style="gap:8px; flex-wrap:wrap">
+    <input type="hidden" name="feature" value="interview"><input type="hidden" name="next" value="/interview">
+    <select name="company" aria-label="Which interview would you practise first?">
+      <option value="">Any company / not sure</option>
+      {% for c in companies if c not in asked %}<option value="{{ c }}">{{ c }}{% if c in interviewing %} (interviewing){% endif %}</option>{% endfor %}
+    </select>
+    <button class="btn pill">{{ "Add" if asked else "Get early access" }}</button>
+  </form>
+</section>
+{% endblock %}

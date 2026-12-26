@@ -34,6 +34,7 @@
   <symbol id="i-applied" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></symbol>
   <symbol id="i-companies" viewBox="0 0 24 24"><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M10 6h4M10 10h4M10 14h4M10 18h4"/></symbol>
   <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M2 14h4M10 8h4M18 16h4"/></symbol>
+  <symbol id="i-interview" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></symbol>
   <symbol id="i-account" viewBox="0 0 24 24"><circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/></symbol>
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
   <symbol id="i-copy" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
@@ -67,14 +68,15 @@
   <symbol id="i-shield" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></symbol>
 </svg>
 
-{% set tabs = [("jobs", "/jobs", "Jobs"), ("applied", "/applied", "Applied"), ("companies", "/companies", "Companies"),
-               ("settings", "/settings", "Settings"), ("account", "/account", "Account")] %}
+{# The first five are the main tabs (top bar and phone bottom bar); Account is also in the avatar menu. #}
+{% set tabs = [("jobs", "/jobs", "Jobs"), ("applied", "/applied", "Applied"), ("interview", "/interview", "Interview"),
+               ("companies", "/companies", "Companies"), ("settings", "/settings", "Settings"), ("account", "/account", "Account")] %}
 <header class="top"><div class="top-in">
   <a class="logo" href="/"><img src="/static/logo.svg" alt="" width="28" height="28">{{ app_name }}</a>
   {% if app_env != "prod" %}<span class="env-badge" title="{{ app_env }} environment">{{ app_env|upper }}</span>{% endif %}
   {% if user and tab != "welcome" %}
   <nav class="tabs" aria-label="Main">
-    {% for key, href, label in tabs[:4] %}
+    {% for key, href, label in tabs[:5] %}
     <a href="{{ href }}" class="{{ 'active' if tab == key }}"><svg class="i"><use href="#i-{{ key }}"/></svg>{{ label }}</a>
     {% endfor %}
     {% if user.is_admin %}<a href="/admin" class="{{ 'active' if tab == 'admin' }}"><svg class="i"><use href="#i-chart"/></svg>Admin</a>{% endif %}
@@ -113,7 +115,7 @@
 
 {% if user %}
 <nav class="bottom-nav" aria-label="Main">
-  {% for key, href, label in tabs %}
+  {% for key, href, label in tabs[:5] %}
   <a href="{{ href }}" class="{{ 'active' if tab == key }}"><svg class="i i-lg"><use href="#i-{{ key }}"/></svg>{{ label }}</a>
   {% endfor %}
 </nav>
@@ -125,7 +127,7 @@
   <p class="muted">{{ dialog.body }}</p>
   <div class="modal-actions">
     <form method="dialog"><button class="btn secondary pill">{{ dialog.close }}</button></form>
-    {% for a in dialog.actions %}<form method="post" action="{{ a.url }}"><button class="btn pill">{{ a.label }}</button></form>{% endfor %}
+    {% for a in dialog.actions %}<form method="post" action="{{ a.url }}">{% for k, v in (a.fields or {}).items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}<button class="btn pill">{{ a.label }}</button></form>{% endfor %}
   </div>
 </dialog>
 {% endif %}

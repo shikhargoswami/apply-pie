@@ -26,7 +26,7 @@ from .auth import session_secret
 from .config import APP_ENV, APP_VERSION, DATA_DIR, PREFETCH_MINUTES
 
 # Kinds sent by the browser (everything else is recorded server-side).
-CLIENT_EVENTS = {"copy_referral", "open_job"}  # logged-in users
+CLIENT_EVENTS = {"copy_referral", "open_job", "practice_click"}  # logged-in users
 # Landing page and sign-up form, for visitors without an account (rate-limited per visitor per day).
 ANON_EVENTS = {"landing_cta", "role_entered", "role_chip", "scroll_depth", "section_view", "faq_open",
                "signup_started"}

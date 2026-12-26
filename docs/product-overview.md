@@ -229,8 +229,9 @@ sentence and one button.
 
 | Tab | What users can do |
 |---|---|
-| **Jobs** | What's new card; stats (to apply, fresh, applied, last search); search and filter by freshness or "Abroad"; **copy the referral message**, open the job, mark applied; **Request referral** (waitlist); Pro card (waitlist); run a search now (needs a confirmed email) or a preview |
+| **Jobs** | What's new card; stats (to apply, fresh, applied, last search); search and filter by freshness or "Abroad"; **copy the referral message**, open the job, mark applied; **Request referral** (waitlist); **Practice** (practice-interview waitlist); Pro card (waitlist); run a search now (needs a confirmed email) or a preview |
 | **Applied** | Counts by status, filters, edit date, status and notes per application, add applications found elsewhere. Statuses: Applied, Referral requested, Interviewing, Offer, Rejected, Withdrawn. |
+| **Interview** | **Coming soon** (fake door): what practice interviews will do, and **Get early access** with an optional "which interview would you practise first?" company |
 | **Companies** | What's new card; all companies with health dots and an International badge; search and filters; a button to **open each company's careers page**; **add a company** (optionally "based abroad"), verified before going live; pause, resume or remove |
 | **Settings** | Roles (any, up to 8) picked as chips from an autocomplete of ~360 common job titles (`config/roles.txt`), or typed freely; years of experience, tolerance, max job age, unknown-experience and abroad switches; daily email on/off, time and recipient; new-feature emails on/off; referral profile and template with live preview; search history |
 | **Account** | Name, login email (changing it needs the current password), password, "Send test email" |
@@ -262,7 +263,7 @@ The default template also uses `{as_title}` and `{summary}`, which fill in only 
 one-line summary, so the message reads naturally either way:
 *"…I have 3 years of experience as a Software Engineer at Infosys, where I built payment APIs used by 2M people."*
 
-### 6.6a Waitlists: "Get Pro" and "Request referral"
+### 6.6a Waitlists: "Get Pro", "Request referral" and practice interviews
 Neither feature exists yet. These buttons measure who would use them before we build them (see
 [monetization-and-growth.md](monetization-and-growth.md) §9):
 - A **Pro card** on Jobs ("coming soon", planned ₹299 for 30 days) with **Get Pro**, which opens a pop-up describing
@@ -273,6 +274,13 @@ Neither feature exists yet. These buttons measure who would use them before we b
   `waitlist_referral` event. Nobody is charged or promised anything; the flash message says we'll email them at launch.
 - The admin page shows **"Would people pay? Waitlists"**: people on the Pro list (and % of accounts), people wanting
   referral reviews, and the companies most requested, which is where to start the manual referral pilot.
+- **Practice interviews** (since 26 Dec 2026, phase 0 of [ai-mock-interview.md](ai-mock-interview.md)): the
+  **Interview** tab, a **Practice** button on every job, and a pop-up ("Interview coming up at X?") when an
+  application moves to Interviewing (once per company, not if they've already joined). All three add a
+  `feature='interview'` row, with the company when known, and a `waitlist_interview` event. Taps on Practice
+  (`practice_click`) and pop-ups shown (`interview_prompt`) are counted too, so the admin can see taps → sign-ups.
+  The admin card shows the people (and % of accounts) and the companies named. Go-ahead signal for building:
+  3+ active users join.
 
 ### 6.7 Accounts and sharing
 - Anyone can sign up. The **first account is the admin**.
@@ -993,6 +1001,7 @@ Product backlog beyond that roadmap:
 | 4 Dec 2026 | Calls to action as pop-ups | Anything asking the user to act (confirm email, send a new link, join a waitlist) is a pop-up with the action button; plain feedback stays a toast |
 | 4 Dec 2026 | Fewer partial searches | Thoughtworks read from its new Ashby board; Cursor paused (no open roles); browser-only sites run alongside the rest of the search |
 | 4 Dec 2026 | No skipped emails, no frozen searches | Later email hours now queue behind a slow search instead of being skipped (users 2–4 had missed 2–3 Dec emails); the browser rescue frees its Chromium slot before a one-off fallback, and a failed Chromium start gives the slot back; a search stuck past 3 hours is killed so later hours still run; accounts with an unconfirmed email no longer widen the search |
+| 26 Dec 2026 | Practice interviews: fake door | New **Interview** tab (coming soon, early-access waitlist), **Practice** on each job, a pop-up when an application moves to Interviewing; admin card with sign-ups and companies; announcement ready. Measures demand before building ([ai-mock-interview.md](ai-mock-interview.md)) |
 
 ---
 

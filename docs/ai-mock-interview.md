@@ -4,7 +4,7 @@ A plan for a **Mock interview** tab: an AI interviewer that feels like a real on
 and paid for later. It covers what to build, how it fits the current code, what it costs, how to keep it safe,
 and which skills to learn so you can ship and scale it yourself.
 
-Status: **proposal, nothing built.** Prices are from Anthropic's price list (Nov 2026). Cost per interview is an
+Status: **Phase 0 (fake door) built on 26 Dec 2026**; phases 1–3 not started. Prices are from Anthropic's price list (Nov 2026). Cost per interview is an
 **estimate** until the first 20 real sessions are measured. Anything marked UNKNOWN needs a real test.
 
 ---
@@ -89,7 +89,7 @@ gets one.
 
 | Phase | What ships | Why this order | Done when |
 |---|---|---|---|
-| **0. Fake door (1 week)** | The "Interview" tab and the "Practice" buttons open a "Coming soon, join the waitlist" pop-up. Add `"interview"` to `WAITLIST_FEATURES` in `store.py` | 0 of 6 users joined the Pro/referral waitlists. Measure demand before spending 2 weeks building | ≥ 3 of the active users click; or the decision is made anyway, knowing the number |
+| **0. Fake door (1 week)** ✅ built 26 Dec | The "Interview" tab, "Practice" on each job and the "Interview coming up?" pop-up on Applied all join one waitlist (`feature='interview'`, with the company). Admin card: sign-ups, % of accounts, companies named | 0 of 6 users joined the Pro/referral waitlists. Measure demand before spending 2 weeks building | ≥ 3 of the active users click; or the decision is made anyway, knowing the number |
 | **1. Text MVP** | Text interview (behavioural + product sense), streaming replies, report, 1 free interview a month per user, admin stats | Text is a fraction of the work of voice and proves the prompt quality | Eval passes (§9); 10 real sessions; average rating ≥ 4/5 on "felt like a real interview" |
 | **2. Voice** | Speak your answers, hear the interviewer. Browser speech first | Voice makes it feel real, but only once the content is good | Reply starts speaking in < 2 s; works in Chrome on Android |
 | **3. Paid + extras** | Pro quota, interview packs, company-specific briefs (web research), progress over time, SQL/case types | Charge once retention is shown | ≥ 5% of active users pay |

@@ -16,7 +16,7 @@ decisions. Market prices come from public sources listed at the end.
 
 | | Today (Dec 2026) |
 |---|---|
-| **Product** | Daily email + website with *new* jobs matching the user's roles and experience, from the official careers pages of 221 companies (India + abroad with relocation). Each job has a ready-to-send referral message; an Applied tracker; a cookie-free admin dashboard. Launch-ready basics are in (Terms, 18+ consent, grievance contact, confirmed emails), and "Get Pro" / "Request referral" waitlists measure intent before we build. |
+| **Product** | Daily email + website with *new* jobs matching the user's roles and experience, from the official careers pages of 221 companies (India + abroad with relocation). Each job has a ready-to-send referral message; an Applied tracker; a cookie-free admin dashboard. Launch-ready basics are in (Terms, 18+ consent, grievance contact, confirmed emails), and "Get Pro" / "Request referral" / practice-interview waitlists measure intent before we build. |
 | **Edge** | Jobs come from the company's own site, often within hours of posting, before they spread to job boards. Any role, not only tech. "Abroad only if relocation is offered", which no mainstream board filters for. |
 | **Stage** | Private beta, 6 accounts (4 Dec 2026); waitlists went live on 4 Dec with 0 sign-ups so far. **Retention and willingness to pay are unproven.** |
 | **Cost** | About ₹0/month (Oracle Always Free server, SMTP email). |
