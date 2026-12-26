@@ -1001,8 +1001,8 @@ Product backlog beyond that roadmap:
 | 4 Dec 2026 | Calls to action as pop-ups | Anything asking the user to act (confirm email, send a new link, join a waitlist) is a pop-up with the action button; plain feedback stays a toast |
 | 4 Dec 2026 | Fewer partial searches | Thoughtworks read from its new Ashby board; Cursor paused (no open roles); browser-only sites run alongside the rest of the search |
 | 4 Dec 2026 | No skipped emails, no frozen searches | Later email hours now queue behind a slow search instead of being skipped (users 2–4 had missed 2–3 Dec emails); the browser rescue frees its Chromium slot before a one-off fallback, and a failed Chromium start gives the slot back; a search stuck past 3 hours is killed so later hours still run; accounts with an unconfirmed email no longer widen the search |
-
 | 26 Dec 2026 | Practice interviews: fake door | New **Interview** tab (coming soon, early-access waitlist), **Practice** on each job, a pop-up when an application moves to Interviewing; admin card with sign-ups and companies; announcement ready. Measures demand before building ([ai-mock-interview.md](ai-mock-interview.md)) |
+
 ---
 
 ## 16. Glossary
