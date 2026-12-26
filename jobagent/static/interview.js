@@ -40,20 +40,43 @@
   const ready = (on) => { box.disabled = send.disabled = !on; if (on) box.focus(); };
 
   // ---- reading the interviewer aloud (browser text-to-speech, nothing leaves the device)
-  speakToggle.checked = localStorage.getItem("interviewSpeak") === "1";
-  speakToggle.addEventListener("change", () => {
-    localStorage.setItem("interviewSpeak", speakToggle.checked ? "1" : "0");
-    if (!speakToggle.checked && "speechSynthesis" in window) speechSynthesis.cancel();
-  });
-  const speak = (text) => {
-    if (!speakToggle.checked || !("speechSynthesis" in window)) return;
-    const u = new SpeechSynthesisUtterance(text);
-    const voice = speechSynthesis.getVoices().find((v) => v.lang === "en-IN") ||
-                  speechSynthesis.getVoices().find((v) => v.lang.startsWith("en"));
-    if (voice) u.voice = voice;
-    speechSynthesis.cancel();
-    speechSynthesis.speak(u);
+  const synth = window.speechSynthesis;
+  let utter = null, pending = "";
+  const say = (text) => {
+    utter = new SpeechSynthesisUtterance(text);  // kept in a variable: Chrome drops utterances it garbage-collects
+    const voices = synth.getVoices();
+    const voice = voices.find((v) => v.lang === "en-IN") || voices.find((v) => v.lang.startsWith("en"));
+    if (voice) utter.voice = voice;
+    utter.lang = voice ? voice.lang : "en-IN";
+    const go = () => { synth.resume(); synth.speak(utter); };  // resume: Chrome can get stuck paused
+    if (synth.speaking || synth.pending) { synth.cancel(); setTimeout(go, 150); }  // speak right after cancel is skipped
+    else go();
   };
+  // Browsers only speak once the user has clicked or typed on this page; until then, keep the line for later.
+  const activated = () => !navigator.userActivation || navigator.userActivation.hasBeenActive;
+  const speak = (text) => {
+    if (!synth || !speakToggle.checked || !text) return;
+    if (activated()) say(text);
+    else pending = text;
+  };
+  const flush = () => { if (pending && speakToggle.checked) say(pending); pending = ""; };
+  document.addEventListener("pointerdown", flush);
+  document.addEventListener("keydown", flush);
+  const lastQuestion = () => {
+    const all = log.querySelectorAll(".msg.interviewer:not(.typing) p");
+    return all.length ? all[all.length - 1].textContent : "";
+  };
+  if (!synth) speakToggle.closest("label").hidden = true;
+  else {
+    speakToggle.checked = localStorage.getItem("interviewSpeak") === "1";
+    speakToggle.addEventListener("change", () => {
+      localStorage.setItem("interviewSpeak", speakToggle.checked ? "1" : "0");
+      pending = "";
+      const q = lastQuestion();
+      if (speakToggle.checked && q) say(q);  // switching it on reads the current question at once
+      else if (!speakToggle.checked) synth.cancel();
+    });
+  }
 
   // ---- speaking answers (browser speech recognition, where supported)
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;

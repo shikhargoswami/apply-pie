@@ -127,7 +127,7 @@ class Claude:
         """Yields ("text", chunk) as the interviewer speaks, then ("done", info)."""
         import anthropic
         if self._async is None:
-            self._async = anthropic.AsyncAnthropic()
+            self._async = anthropic.AsyncAnthropic(timeout=60)  # per read: a silent connection fails fast
         async with self._async.beta.messages.stream(
             model=MODEL, max_tokens=TURN_MAX_TOKENS, system=system, messages=messages,
             output_config={"effort": TURN_EFFORT}, cache_control={"type": "ephemeral"},
@@ -366,28 +366,34 @@ async def turn(iv: dict, answer: str):
         return
     note, allowed = stage(iv, turns)
     reply, action, buffer, info = [], None, "", {}
-    try:
-        async for kind, value in LLM.stream(system_prompt(iv), messages(iv, turns) + [{"role": "system", "content": note}]):
-            if kind == "done":
-                info = value
-                continue
-            if action is None:  # hold back the first characters until the <action> tag is through
-                buffer += value
-                m = ACTION_RE.match(buffer)
-                if m:
-                    action, value = m.group(1).lower(), buffer[m.end():]
-                elif len(buffer) > 40 or not "<action>".startswith(buffer.lstrip()[:8].lower()):
-                    action, value = "", buffer
-                else:
+    for attempt in (1, 2):
+        try:
+            async for kind, value in LLM.stream(system_prompt(iv), messages(iv, turns) + [{"role": "system", "content": note}]):
+                if kind == "done":
+                    info = value
                     continue
-            value = value if reply else value.lstrip()  # the newline after the tag may arrive on its own
-            if value:
-                reply.append(value)
-                yield {"type": "text", "text": value}
-    except Exception:
-        log.exception("interview %s: turn failed", iid)
-        yield {"type": "error", "message": "The interviewer's connection dropped. Send again to continue."}
-        return
+                if action is None:  # hold back the first characters until the <action> tag is through
+                    buffer += value
+                    m = ACTION_RE.match(buffer)
+                    if m:
+                        action, value = m.group(1).lower(), buffer[m.end():]
+                    elif len(buffer) > 40 or not "<action>".startswith(buffer.lstrip()[:8].lower()):
+                        action, value = "", buffer
+                    else:
+                        continue
+                value = value if reply else value.lstrip()  # the newline after the tag may arrive on its own
+                if value:
+                    reply.append(value)
+                    yield {"type": "text", "text": value}
+            break
+        except Exception:
+            if attempt == 1 and not reply:  # dropped before the candidate saw a word: quietly try once more
+                log.warning("interview %s: turn dropped, retrying", iid, exc_info=True)
+                action, buffer, info = None, "", {}
+                continue
+            log.exception("interview %s: turn failed", iid)
+            yield {"type": "error", "message": "The interviewer's connection dropped. Send again to continue."}
+            return
     if action is None:  # very short reply that never got past the buffer
         action, reply = "", [ACTION_RE.sub("", buffer)]
         if reply[0]:
