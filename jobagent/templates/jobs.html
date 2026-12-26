@@ -53,7 +53,7 @@
     <button class="btn pill">Get Pro</button></form>{% endif %}
 </section>
 
-{# Pop-ups for the two waitlists: the forms above submit only after "Join the waitlist" here. #}
+{# Pop-ups for the waitlists: the forms submit only after "Join the waitlist" / "Get early access" here. #}
 <dialog class="modal" id="pro-dialog" aria-labelledby="pro-title">
   <h2 id="pro-title">{{ app_name }} Pro is coming soon</h2>
   <ul class="modal-list">
@@ -73,6 +73,15 @@
     when referral reviews open there. It's free and commits you to nothing.</p>
   <div class="modal-actions"><form method="dialog"><button class="btn secondary pill">Not now</button></form>
     <button type="button" class="btn pill" data-dialog-confirm>Join the waitlist</button></div>
+</dialog>
+
+<dialog class="modal" id="interview-dialog" aria-labelledby="int-title">
+  <h2 id="int-title">Practise for your <span data-fill="company"></span> interview</h2>
+  <p class="muted">Coming soon: an AI interviewer asks the questions this role at <span data-fill="company"></span> would ask,
+    follows up like a real one, and then gives you a scored report with what to fix. Get early access and we'll email you
+    when it launches. It's free and commits you to nothing.</p>
+  <div class="modal-actions"><form method="dialog"><button class="btn secondary pill">Not now</button></form>
+    <button type="button" class="btn pill" data-dialog-confirm>Get early access</button></div>
 </dialog>
 
 <section data-filter-scope class="stack">
@@ -115,6 +124,9 @@
         {% if j.company in referral_asked %}<button type="button" class="btn secondary sm" disabled title="You're on the referral waitlist for {{ j.company }}"><svg class="i"><use href="#i-check"/></svg>Referral requested</button>
         {% else %}<form method="post" action="/waitlist" data-dialog="referral-dialog"><input type="hidden" name="feature" value="referral"><input type="hidden" name="company" value="{{ j.company }}">
           <button class="btn secondary sm" title="Coming soon: a verified employee at {{ j.company }} reviews your profile and may refer you. Tap to join the waitlist."><svg class="i"><use href="#i-users"/></svg>Request referral</button></form>{% endif %}
+        {% if j.company in practice_asked %}<button type="button" class="btn secondary sm" disabled title="You're on the practice-interview waitlist for {{ j.company }}"><svg class="i"><use href="#i-check"/></svg>Practice requested</button>
+        {% else %}<form method="post" action="/waitlist" data-dialog="interview-dialog"><input type="hidden" name="feature" value="interview"><input type="hidden" name="company" value="{{ j.company }}">
+          <button class="btn secondary sm" data-track="practice_click" data-meta="{{ j.company }}" title="Coming soon: practise the interview for this job with an AI interviewer. Tap to get early access."><svg class="i"><use href="#i-interview"/></svg>Practice</button></form>{% endif %}
         <a class="btn secondary sm" href="{{ j.url }}" target="_blank" rel="noopener" data-track="open_job" data-meta="{{ j.company }}"><svg class="i"><use href="#i-external"/></svg>Open</a>
         <form method="post" action="/jobs/{{ j.id }}/applied"><input type="hidden" name="applied" value="true">
           <button class="btn sm"><svg class="i"><use href="#i-check"/></svg>Applied</button></form>

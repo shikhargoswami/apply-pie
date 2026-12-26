@@ -125,3 +125,31 @@ def test_calls_to_action_are_pop_ups(client, db, outbox):
     assert "data-auto-open" in after_search and "Confirm your email first" in after_search
     page = client.get("/jobs").text                                                     # waitlists ask in a pop-up
     assert 'data-dialog="pro-dialog"' in page and 'id="pro-dialog"' in page and 'id="referral-dialog"' in page
+
+
+def test_practice_interviews_fake_door(client, db):
+    """Phase 0 (docs/ai-mock-interview.md): the tab, "Practice" on each job and the Applied pop-up all feed one waitlist."""
+    signup(client)
+    uid = db.get_user_by_email("a@example.com")["id"]
+    assert 'href="/interview"' in client.get("/jobs").text                        # a main tab
+    page = client.get("/interview").text
+    assert "coming soon" in page and "Get early access" in page
+    client.post("/waitlist", data={"feature": "interview", "next": "/interview"})  # no company needed
+    assert "on the waitlist" in client.get("/interview").text
+
+    # Moving an application to Interviewing asks once, in a pop-up that joins the waitlist for that company.
+    client.post("/applied/add", data={"company": "Stripe", "title": "PM", "status": "Applied"})
+    job_id = db.user_jobs(uid, applied=True)[0]["id"]
+    with db.connect() as con:                                                      # forget the "any company" sign-up
+        con.execute("DELETE FROM waitlist WHERE user_id=?", (uid,))
+    page = client.post(f"/applied/{job_id}", data={"status": "Interviewing"}).text
+    assert "Interview coming up at Stripe?" in page and 'name="company" value="Stripe"' in page
+    assert "Interview coming up" not in client.post(f"/applied/{job_id}", data={"status": "Interviewing"}).text
+    client.post("/waitlist", data={"feature": "interview", "company": "Stripe", "next": "/applied"})
+    assert db.user_waitlist(uid) == {("interview", "Stripe")}
+    client.post(f"/applied/{job_id}", data={"status": "Applied"})
+    assert "Interview coming up" not in client.post(f"/applied/{job_id}", data={"status": "Interviewing"}).text
+
+    summary = db.waitlist_summary()
+    assert summary["interview"] == 1 and summary["interview_companies"] == [{"name": "Stripe", "value": 1}]
+    assert 'id="interview-dialog"' in client.get("/jobs").text

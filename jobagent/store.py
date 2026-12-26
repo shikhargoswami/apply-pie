@@ -199,7 +199,7 @@ def delete_user(uid: int) -> None:
             con.execute(sql, (uid,))
 
 
-WAITLIST_FEATURES = ("pro", "referral")
+WAITLIST_FEATURES = ("pro", "referral", "interview")  # interview: practice interviews (docs/ai-mock-interview.md)
 
 
 def join_waitlist(uid: int, feature: str, company: str = "") -> bool:
@@ -223,8 +223,11 @@ def waitlist_summary() -> dict:
         companies = [{"name": r[0], "value": r[1]} for r in con.execute(
             "SELECT company, COUNT(*) c FROM waitlist WHERE feature='referral' GROUP BY company ORDER BY c DESC LIMIT 10")]
         requests = con.execute("SELECT COUNT(*) FROM waitlist WHERE feature='referral'").fetchone()[0]
+        practice = [{"name": r[0], "value": r[1]} for r in con.execute(
+            "SELECT company, COUNT(*) c FROM waitlist WHERE feature='interview' AND company != '' "
+            "GROUP BY company ORDER BY c DESC LIMIT 10")]
     return {"pro": people.get("pro", 0), "referral": people.get("referral", 0), "referral_requests": requests,
-            "companies": companies}
+            "companies": companies, "interview": people.get("interview", 0), "interview_companies": practice}
 
 
 def set_admin(uid: int, is_admin: bool) -> None:
@@ -291,6 +294,12 @@ def set_applied(uid: int, job_id: int, applied: bool) -> None:
         else:
             con.execute("UPDATE user_jobs SET applied_at=NULL, app_status=NULL WHERE id=? AND user_id=?",
                         (job_id, uid))
+
+
+def user_job(uid: int, job_id: int) -> dict | None:
+    with connect() as con:
+        r = con.execute("SELECT * FROM user_jobs WHERE id=? AND user_id=?", (job_id, uid)).fetchone()
+    return dict(r) if r else None
 
 
 def update_application(uid: int, job_id: int, status: str, notes: str, applied_on: str | None) -> None:

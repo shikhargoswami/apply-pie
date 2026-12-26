@@ -103,3 +103,22 @@ announcements:
       is waiting when recruiters start screening the next morning.
     cta_label: Check my email time
     cta_path: /settings?ref=announcement
+
+  - id: 2026-12-practice-interviews-waitlist
+    date: 2026-12-26
+    subject: "Coming soon: practise the interview for your exact job"
+    title: "Rehearse your next interview before the real one"
+    what: >-
+      We're building practice interviews: an AI interviewer asks the questions your role at that company would
+      ask, based on the job description, follows up like a real interviewer, and then gives you a scored report
+      with what to fix. It isn't live yet; tell us if you want it.
+    how:
+      - Open the new Interview tab and tap "Get early access", or
+      - Tap "Practice" on any job in your list, or
+      - Mark an application "Interviewing" in the Applied tab.
+    why: >-
+      Most people walk into interviews unrehearsed. A realistic run-through for the exact role, with honest
+      feedback, is the fastest way to turn an interview into an offer. Early access is free and commits you to
+      nothing, and the companies you name tell us which interviews to build first.
+    cta_label: Get early access
+    cta_path: /interview?ref=announcement
