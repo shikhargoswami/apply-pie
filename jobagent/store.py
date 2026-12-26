@@ -118,6 +118,7 @@ def init_db() -> None:
         _add_column(con, "user_jobs", "relocation", "INTEGER DEFAULT 0")
         _add_column(con, "companies", "region", "TEXT DEFAULT 'india'")
         _add_column(con, "user_jobs", "description", "TEXT")  # trimmed, for practice interviews
+        _add_column(con, "interviews", "tts_chars", "INTEGER DEFAULT 0")  # characters sent to Google's voice
         seeds = load_seed_companies()
         if not con.execute("SELECT 1 FROM seeded_companies LIMIT 1").fetchone():
             # First start on this schema: everything already in the table counts as seeded.
@@ -510,8 +511,8 @@ def interview_turns(iid: int) -> list[dict]:
             "SELECT idx, role, content, created_at FROM interview_turns WHERE interview_id=? ORDER BY idx", (iid,))]
 
 
-def add_interview_turns(iid: int, *turns: tuple[str, str]) -> None:
-    """Append (role, content) turns in one transaction: the history is append-only."""
+def add_interview_turns(iid: int, *turns: tuple[str, str]) -> int:
+    """Append (role, content) turns in one transaction: the history is append-only. Returns the last idx."""
     with connect() as con:
         idx = con.execute("SELECT COALESCE(MAX(idx), -1) + 1 FROM interview_turns WHERE interview_id=?",
                           (iid,)).fetchone()[0]
@@ -519,6 +520,7 @@ def add_interview_turns(iid: int, *turns: tuple[str, str]) -> None:
         con.executemany("INSERT INTO interview_turns VALUES (?,?,?,?,?)",
                         [(iid, idx + i, role, content, now) for i, (role, content) in enumerate(turns)])
         con.execute("UPDATE interviews SET updated_at=? WHERE id=?", (now, iid))
+    return idx + len(turns) - 1
 
 
 def update_interview(iid: int, usage: dict | None = None, **fields) -> None:
@@ -527,7 +529,7 @@ def update_interview(iid: int, usage: dict | None = None, **fields) -> None:
     for k, v in fields.items():
         sets.append(f"{k}=?")
         args.append(json.dumps(v) if k in _INTERVIEW_JSON and v is not None else v)
-    for k in ("input_tokens", "cache_read_tokens", "cache_write_tokens", "output_tokens", "cost_usd"):
+    for k in ("input_tokens", "cache_read_tokens", "cache_write_tokens", "output_tokens", "cost_usd", "tts_chars"):
         if usage and usage.get(k):
             sets.append(f"{k}={k}+?")
             args.append(usage[k])
@@ -550,7 +552,8 @@ def interview_stats(since: str, month_start: str) -> dict:
         row = con.execute(
             "SELECT COUNT(*) started, SUM(status='done' AND report NOT LIKE '%too_short%') completed, "
             "AVG(rating) rating, COUNT(rating) rated FROM interviews WHERE started_at >= ?", (since,)).fetchone()
-        cost = con.execute("SELECT COALESCE(SUM(cost_usd), 0), COUNT(*) FROM interviews WHERE started_at >= ?",
+        cost = con.execute("SELECT COALESCE(SUM(cost_usd), 0), COUNT(*), COALESCE(SUM(tts_chars), 0) FROM interviews "
+                           "WHERE started_at >= ?",
                            (month_start,)).fetchone()
         kinds = [{"name": r[0], "value": r[1]} for r in con.execute(
             "SELECT kind, COUNT(*) FROM interviews WHERE started_at >= ? GROUP BY kind ORDER BY 2 DESC", (since,))]
@@ -561,7 +564,7 @@ def interview_stats(since: str, month_start: str) -> dict:
     started, completed = row["started"] or 0, row["completed"] or 0
     return {"started": started, "completed": completed, "rating": row["rating"], "rated": row["rated"],
             "completion": round(100 * completed / started) if started else 0, "cost_month": cost[0],
-            "cost_per": cost[0] / cost[1] if cost[1] else 0, "kinds": kinds, "recent": recent}
+            "cost_per": cost[0] / cost[1] if cost[1] else 0, "voice_chars": cost[2], "kinds": kinds, "recent": recent}
 
 
 def prune_interviews(days: int) -> int:

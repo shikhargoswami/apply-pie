@@ -12,7 +12,8 @@ os.environ["RUN_SCHEDULER"] = "0"
 os.environ["SECRET_KEY"] = "test-secret"
 os.environ["ALLOW_SIGNUP"] = "1"
 os.environ["SEARCH_PROCESS"] = "0"  # search in-process, so tests can swap out fetching
-for var in ("SMTP_USER", "SMTP_PASSWORD", "BREVO_API_KEY", "ANTHROPIC_API_KEY"):  # no real email or AI calls
+for var in ("SMTP_USER", "SMTP_PASSWORD", "BREVO_API_KEY", "ANTHROPIC_API_KEY",
+            "GOOGLE_TTS_API_KEY", "AZURE_SPEECH_KEY"):  # no real email, AI or voice calls
     os.environ[var] = ""
 
 import pytest  # noqa: E402

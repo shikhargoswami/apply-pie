@@ -109,6 +109,8 @@
       <div class="s">out of 5, from {{ num(interviews.rated) }} ratings</div></div>
     <div class="stat"><div class="k"><svg class="i"><use href="#i-chart"/></svg>Cost this month</div><div class="v">${{ "%.2f"|format(interviews.cost_month) }}</div>
       <div class="s">${{ "%.2f"|format(interviews.cost_per) }} per interview (≈ ₹{{ "%.0f"|format(interviews.cost_per * 85) }})</div></div>
+    <div class="stat"><div class="k"><svg class="i"><use href="#i-chart"/></svg>Voice this month</div><div class="v">{{ "{:,}".format(interviews.voice_chars) }}</div>
+      <div class="s">characters sent to the cloud voice (free a month: Azure 500,000, Google 1,000,000)</div></div>
   </div>
   {% if interviews.recent %}
   <div class="table-wrap" style="margin-top:16px"><table class="table">

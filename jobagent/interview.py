@@ -10,6 +10,7 @@ replayed (dropping all of them is allowed). Claude is reached only through `LLM`
 """
 from __future__ import annotations
 
+import base64
 import hashlib
 import html
 import logging
@@ -19,8 +20,10 @@ import re
 import threading
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
+from xml.sax.saxutils import escape, quoteattr
 from zoneinfo import ZoneInfo
 
+import httpx
 import yaml
 from pydantic import BaseModel
 
@@ -50,6 +53,7 @@ FREE_PER_MONTH = int(os.environ.get("INTERVIEW_FREE_PER_MONTH", "1"))
 DAILY_LIMIT = int(os.environ.get("INTERVIEW_DAILY_LIMIT", "3"))
 INTERVIEWERS = ["Ananya Rao", "Rohan Mehta", "Priya Nair", "Karthik Iyer", "Neha Sharma", "Arjun Malhotra",
                 "Sneha Kulkarni", "Vikram Desai", "Aisha Khan", "Siddharth Bose"]
+FEMALE_INTERVIEWERS = {"Ananya", "Priya", "Neha", "Sneha", "Aisha"}
 ENGINEERING_RE = re.compile(r"engineer|developer|\bsde\b|devops|architect|programmer", re.I)
 ACTION_RE = re.compile(r"^\s*<action>\s*([a-z_]+)\s*</action>\s*", re.I)
 
@@ -127,7 +131,7 @@ class Claude:
         """Yields ("text", chunk) as the interviewer speaks, then ("done", info)."""
         import anthropic
         if self._async is None:
-            self._async = anthropic.AsyncAnthropic()
+            self._async = anthropic.AsyncAnthropic(timeout=60)  # per read: a silent connection fails fast
         async with self._async.beta.messages.stream(
             model=MODEL, max_tokens=TURN_MAX_TOKENS, system=system, messages=messages,
             output_config={"effort": TURN_EFFORT}, cache_control={"type": "ephemeral"},
@@ -366,28 +370,34 @@ async def turn(iv: dict, answer: str):
         return
     note, allowed = stage(iv, turns)
     reply, action, buffer, info = [], None, "", {}
-    try:
-        async for kind, value in LLM.stream(system_prompt(iv), messages(iv, turns) + [{"role": "system", "content": note}]):
-            if kind == "done":
-                info = value
-                continue
-            if action is None:  # hold back the first characters until the <action> tag is through
-                buffer += value
-                m = ACTION_RE.match(buffer)
-                if m:
-                    action, value = m.group(1).lower(), buffer[m.end():]
-                elif len(buffer) > 40 or not "<action>".startswith(buffer.lstrip()[:8].lower()):
-                    action, value = "", buffer
-                else:
+    for attempt in (1, 2):
+        try:
+            async for kind, value in LLM.stream(system_prompt(iv), messages(iv, turns) + [{"role": "system", "content": note}]):
+                if kind == "done":
+                    info = value
                     continue
-            value = value if reply else value.lstrip()  # the newline after the tag may arrive on its own
-            if value:
-                reply.append(value)
-                yield {"type": "text", "text": value}
-    except Exception:
-        log.exception("interview %s: turn failed", iid)
-        yield {"type": "error", "message": "The interviewer's connection dropped. Send again to continue."}
-        return
+                if action is None:  # hold back the first characters until the <action> tag is through
+                    buffer += value
+                    m = ACTION_RE.match(buffer)
+                    if m:
+                        action, value = m.group(1).lower(), buffer[m.end():]
+                    elif len(buffer) > 40 or not "<action>".startswith(buffer.lstrip()[:8].lower()):
+                        action, value = "", buffer
+                    else:
+                        continue
+                value = value if reply else value.lstrip()  # the newline after the tag may arrive on its own
+                if value:
+                    reply.append(value)
+                    yield {"type": "text", "text": value}
+            break
+        except Exception:
+            if attempt == 1 and not reply:  # dropped before the candidate saw a word: quietly try once more
+                log.warning("interview %s: turn dropped, retrying", iid, exc_info=True)
+                action, buffer, info = None, "", {}
+                continue
+            log.exception("interview %s: turn failed", iid)
+            yield {"type": "error", "message": "The interviewer's connection dropped. Send again to continue."}
+            return
     if action is None:  # very short reply that never got past the buffer
         action, reply = "", [ACTION_RE.sub("", buffer)]
         if reply[0]:
@@ -400,14 +410,14 @@ async def turn(iv: dict, answer: str):
         text = FALLBACK_LINES.get(action, "Thanks. Let's move on to the next one.")
         yield {"type": "text", "text": text}
     state = advance(iv["state"], action)
-    store.add_interview_turns(iid, ("note", note), ("interviewer", text))
+    said = store.add_interview_turns(iid, ("note", note), ("interviewer", text))
     done = state["phase"] == "done"
     store.update_interview(iid, usage=info.get("usage"), state=state,
                            **({"status": "scoring", "ended_at": store.now_iso()} if done else {}))
     if done:
         start_report(iid)
     qs = iv["setup"]["questions"]
-    yield {"type": "done", "ended": done, "phase": state["phase"], "question": min(state["q"] + 1, len(qs)),
+    yield {"type": "done", "turn": said, "ended": done, "phase": state["phase"], "question": min(state["q"] + 1, len(qs)),
            "of": len(qs), "minutes_left": round(minutes_left(iv), 1)}
 
 
@@ -420,6 +430,56 @@ def end(iv: dict) -> None:
 
 def resumable(iv: dict) -> bool:
     return iv["status"] == "running" and minutes_left(iv) > -(OVERTIME_MINUTES + STALE_MINUTES)
+
+
+# ---------------------------------------------------------------- the interviewer's voice (Azure or Google)
+
+TTS_URL = "https://texttospeech.googleapis.com/v1/text:synthesize"
+VOICES = {"azure": ("en-IN-Aarti:DragonHDLatestNeural", "en-IN-Arjun:DragonHDLatestNeural"),  # (female, male) defaults
+          "google": ("en-IN-Chirp3-HD-Kore", "en-IN-Chirp3-HD-Charon")}
+
+
+def voice_provider() -> str:
+    """Azure when its key and region are set, else Google when its key is set, else "" (the browser's own voice)."""
+    if os.environ.get("AZURE_SPEECH_KEY") and os.environ.get("AZURE_SPEECH_REGION"):
+        return "azure"
+    return "google" if os.environ.get("GOOGLE_TTS_API_KEY") else ""
+
+
+def voice_ready() -> bool:
+    return bool(voice_provider()) and LLM.ready()
+
+
+def voice_name(iv: dict) -> str:
+    female, male = VOICES[voice_provider()]
+    if iv["setup"]["interviewer"].split(" ")[0] in FEMALE_INTERVIEWERS:
+        return os.environ.get("TTS_VOICE_FEMALE", female)
+    return os.environ.get("TTS_VOICE_MALE", male)
+
+
+def synthesize(text: str, voice: str) -> bytes:
+    if voice_provider() == "azure":
+        ssml = (f"<speak version='1.0' xml:lang='{voice[:5]}'><voice name={quoteattr(voice)}>"
+                f"{escape(text)}</voice></speak>")
+        r = httpx.post(f"https://{os.environ['AZURE_SPEECH_REGION']}.tts.speech.microsoft.com/cognitiveservices/v1",
+                       timeout=20, content=ssml.encode(), headers={
+                           "Ocp-Apim-Subscription-Key": os.environ["AZURE_SPEECH_KEY"],
+                           "Content-Type": "application/ssml+xml",
+                           "X-Microsoft-OutputFormat": "audio-24khz-48kbitrate-mono-mp3", "User-Agent": "applypie"})
+        r.raise_for_status()
+        return r.content
+    r = httpx.post(TTS_URL, timeout=20, headers={"X-Goog-Api-Key": os.environ["GOOGLE_TTS_API_KEY"]}, json={
+        "input": {"text": text}, "voice": {"languageCode": voice[:5], "name": voice},
+        "audioConfig": {"audioEncoding": "MP3"}})
+    r.raise_for_status()
+    return base64.b64decode(r.json()["audioContent"])
+
+
+@lru_cache(maxsize=64)  # a replay or a reload doesn't pay twice
+def voice_audio(iid: int, idx: int, voice: str, text: str) -> bytes:
+    audio = synthesize(text, voice)
+    store.update_interview(iid, usage={"tts_chars": len(text)})  # free allowances are per character
+    return audio
 
 
 # ---------------------------------------------------------------- the report

@@ -743,7 +743,7 @@ def interview_room(iid: int, request: Request, user=Depends(current_user)):
         return back(f"/interview/{iid}/report")
     turns = [t for t in store.interview_turns(iid) if t["role"] != "note"]
     return render(request, "interview_room.html", user, tab="interview", iv=iv, turns=turns,
-                  kind=interview.kinds()[iv["kind"]], live=interview.LLM.ready(),
+                  kind=interview.kinds()[iv["kind"]], live=interview.LLM.ready(), voice=interview.voice_ready(),
                   question=min(iv["state"]["q"] + 1, len(iv["setup"]["questions"])))
 
 
@@ -776,6 +776,22 @@ async def interview_turn(iid: int, request: Request, answer: str = Form(""), use
                 yield json.dumps(ev) + "\n"
     return StreamingResponse(events(), media_type="application/x-ndjson",
                              headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+
+
+@app.get("/interview/{iid}/voice/{idx}")
+def interview_voice(iid: int, idx: int, user=Depends(current_user)):
+    """The interviewer's saved line `idx`, spoken by Google's voice. Only saved interviewer lines of the user's
+    own interview, so the key can't be used to voice anything else."""
+    iv = _own_interview(iid, user)
+    line = next((t for t in store.interview_turns(iid) if t["idx"] == idx and t["role"] == "interviewer"), None)
+    if not line or not interview.voice_ready():
+        raise HTTPException(404)
+    try:
+        audio = interview.voice_audio(iid, idx, interview.voice_name(iv), line["content"])
+    except Exception:
+        log.exception("interview %s: voice failed", iid)
+        raise HTTPException(502) from None  # the page falls back to the browser's voice
+    return Response(audio, media_type="audio/mpeg", headers={"Cache-Control": "private, max-age=86400"})
 
 
 @app.post("/interview/{iid}/end")
