@@ -18,6 +18,12 @@ cheapest real test, verdict): [docs/diligence-premortem.md](docs/diligence-premo
 🎤 **Interview preparation** (pitch, stories, experiments, PM/analyst questions with structured answers):
 [docs/interview-prep.md](docs/interview-prep.md)
 
+🎙️ **AI mock interviews (proposal)** (the spec, journey, design, cost, safety, evals, and the skills to learn):
+[docs/ai-mock-interview.md](docs/ai-mock-interview.md)
+
+✍️ **Prompt playbook** (every prompt used to build Apply Pie, rewritten to be clearer, plus a template and
+standing rules for Claude): [docs/prompt-playbook.md](docs/prompt-playbook.md)
+
 Apply Pie is a job-discovery service for **any role**: engineering, product, data, design, marketing, sales,
 operations and more. Every day it checks the **official careers sites** of 216 companies in India and abroad. It
 keeps only **new** jobs that match the user's roles and experience (nothing already sent is ever repeated) and
