@@ -69,6 +69,22 @@ CREATE TABLE IF NOT EXISTS notifications (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER, created_at TEXT, level TEXT, message TEXT, read INTEGER DEFAULT 0
 );
+-- Practice interviews (jobagent/interview.py). setup: what the interview is about (fixed for the whole
+-- interview); state: where it is (phase, question, follow-ups); report: the scored feedback.
+CREATE TABLE IF NOT EXISTS interviews (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, kind TEXT NOT NULL, minutes INTEGER NOT NULL,
+    job_id INTEGER, company TEXT NOT NULL, role TEXT NOT NULL, setup TEXT NOT NULL, state TEXT NOT NULL,
+    status TEXT NOT NULL, report TEXT, rating INTEGER, model TEXT NOT NULL, prompt_version TEXT NOT NULL,
+    input_tokens INTEGER NOT NULL DEFAULT 0, cache_read_tokens INTEGER NOT NULL DEFAULT 0,
+    cache_write_tokens INTEGER NOT NULL DEFAULT 0, output_tokens INTEGER NOT NULL DEFAULT 0,
+    cost_usd REAL NOT NULL DEFAULT 0, started_at TEXT NOT NULL, updated_at TEXT NOT NULL, ended_at TEXT
+);
+CREATE INDEX IF NOT EXISTS interviews_by_user ON interviews (user_id, started_at);
+-- role: interviewer / candidate / note (the stage note the interviewer saw before that turn)
+CREATE TABLE IF NOT EXISTS interview_turns (
+    interview_id INTEGER NOT NULL, idx INTEGER NOT NULL, role TEXT NOT NULL, content TEXT NOT NULL,
+    created_at TEXT NOT NULL, PRIMARY KEY (interview_id, idx)
+);
 """
 
 APP_STATUSES = ["Applied", "Referral requested", "Interviewing", "Offer", "Rejected", "Withdrawn"]
@@ -101,6 +117,7 @@ def init_db() -> None:
         _add_column(con, "runs", "user_id", "INTEGER")  # databases created before accounts existed
         _add_column(con, "user_jobs", "relocation", "INTEGER DEFAULT 0")
         _add_column(con, "companies", "region", "TEXT DEFAULT 'india'")
+        _add_column(con, "user_jobs", "description", "TEXT")  # trimmed, for practice interviews
         seeds = load_seed_companies()
         if not con.execute("SELECT 1 FROM seeded_companies LIMIT 1").fetchone():
             # First start on this schema: everything already in the table counts as seeded.
@@ -182,6 +199,10 @@ def export_user(uid: int) -> dict:
             "activity": "SELECT ts, kind, path, device, meta FROM events WHERE user_id=?",
             "companies_added": "SELECT name, input_url, status, created_at FROM companies WHERE added_by=?",
             "waitlists": "SELECT feature, company, created_at FROM waitlist WHERE user_id=?",
+            "practice_interviews": "SELECT id, started_at, ended_at, kind, minutes, company, role, status, report, rating "
+                                   "FROM interviews WHERE user_id=?",
+            "practice_interview_turns": "SELECT t.interview_id, t.idx, t.role, t.content, t.created_at FROM interview_turns t "
+                                        "JOIN interviews i ON i.id = t.interview_id WHERE i.user_id=? AND t.role != 'note'",
         }
         out = {"account": user, **{k: [dict(r) for r in con.execute(sql, (uid,))] for k, sql in tables.items()}}
     out["exported_at"] = now_iso()
@@ -195,6 +216,8 @@ def delete_user(uid: int) -> None:
         for sql in ("DELETE FROM user_jobs WHERE user_id=?", "DELETE FROM runs WHERE user_id=?",
                     "DELETE FROM notifications WHERE user_id=?", "DELETE FROM events WHERE user_id=?",
                     "DELETE FROM announcement_sends WHERE user_id=?", "DELETE FROM waitlist WHERE user_id=?",
+                    "DELETE FROM interview_turns WHERE interview_id IN (SELECT id FROM interviews WHERE user_id=?)",
+                    "DELETE FROM interviews WHERE user_id=?",
                     "UPDATE companies SET added_by=NULL WHERE added_by=?", "DELETE FROM users WHERE id=?"):
             con.execute(sql, (uid,))
 
@@ -267,15 +290,19 @@ def seen_keys(uid: int) -> set[str]:
         return {r["key"] for r in con.execute("SELECT key FROM user_jobs WHERE user_id=?", (uid,))}
 
 
+JOB_TEXT_CHARS = 3000  # enough for a practice interview; kept 30 days unless the job is applied to (prune)
+
+
 def mark_sent(uid: int, jobs: list[Job], emailed: bool) -> None:
     ts = now_iso()
     with connect() as con:
         con.executemany(
             "INSERT OR IGNORE INTO user_jobs (user_id, key, company, title, url, location, posted_at, experience, "
-            "priority, first_seen, emailed_at, relocation) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+            "priority, first_seen, emailed_at, relocation, description) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
             [(uid, j.key, j.company, j.title, j.url, j.location,
               j.posted_at.isoformat() if j.posted_at else None, j.exp_text, j.priority,
-              ts, ts if emailed else None, int(j.relocation)) for j in jobs])
+              ts, ts if emailed else None, int(j.relocation), (j.description or "")[:JOB_TEXT_CHARS] or None)
+             for j in jobs])
 
 
 def user_jobs(uid: int, applied: bool | None = None, limit: int = 500) -> list[dict]:
@@ -433,7 +460,117 @@ def prune(run_days: int, read_notification_days: int, unread_notification_days: 
         events = con.execute("DELETE FROM events WHERE (kind IN ('req','probe','gate_view') AND ts < ?) OR ts < ?",
                              (ago(request_log_days), ago(event_days))).rowcount
         con.execute("DELETE FROM job_details WHERE fetched_at < ?", (ago(request_log_days),))  # re-read monthly
+        con.execute("UPDATE user_jobs SET description=NULL WHERE description IS NOT NULL AND applied_at IS NULL "
+                    "AND first_seen < ?", (ago(30),))
     return {"runs_deleted": runs, "notifications_deleted": notes, "events_deleted": events}
+
+
+# ---------------------------------------------------------------- practice interviews
+
+_INTERVIEW_JSON = ("setup", "state", "report")
+
+
+def _interview(r) -> dict | None:
+    if not r:
+        return None
+    d = dict(r)
+    for k in _INTERVIEW_JSON:
+        d[k] = json.loads(d[k]) if d[k] else None
+    return d
+
+
+def create_interview(uid: int, kind: str, minutes: int, job_id: int | None, company: str, role: str,
+                     setup: dict, state: dict, model: str, prompt_version: str) -> int:
+    now = now_iso()
+    with connect() as con:
+        return con.execute(
+            "INSERT INTO interviews (user_id, kind, minutes, job_id, company, role, setup, state, status, model, "
+            "prompt_version, started_at, updated_at) VALUES (?,?,?,?,?,?,?,?,'running',?,?,?,?)",
+            (uid, kind, minutes, job_id, company, role, json.dumps(setup), json.dumps(state), model,
+             prompt_version, now, now)).lastrowid
+
+
+def get_interview(iid: int, uid: int | None = None) -> dict | None:
+    """One interview; with uid, only if it belongs to that user."""
+    with connect() as con:
+        r = con.execute("SELECT * FROM interviews WHERE id=?" + (" AND user_id=?" if uid is not None else ""),
+                        (iid,) if uid is None else (iid, uid)).fetchone()
+    return _interview(r)
+
+
+def user_interviews(uid: int, limit: int = 30) -> list[dict]:
+    with connect() as con:
+        return [_interview(r) for r in con.execute(
+            "SELECT * FROM interviews WHERE user_id=? ORDER BY started_at DESC LIMIT ?", (uid, limit))]
+
+
+def interview_turns(iid: int) -> list[dict]:
+    with connect() as con:
+        return [dict(r) for r in con.execute(
+            "SELECT idx, role, content, created_at FROM interview_turns WHERE interview_id=? ORDER BY idx", (iid,))]
+
+
+def add_interview_turns(iid: int, *turns: tuple[str, str]) -> None:
+    """Append (role, content) turns in one transaction: the history is append-only."""
+    with connect() as con:
+        idx = con.execute("SELECT COALESCE(MAX(idx), -1) + 1 FROM interview_turns WHERE interview_id=?",
+                          (iid,)).fetchone()[0]
+        now = now_iso()
+        con.executemany("INSERT INTO interview_turns VALUES (?,?,?,?,?)",
+                        [(iid, idx + i, role, content, now) for i, (role, content) in enumerate(turns)])
+        con.execute("UPDATE interviews SET updated_at=? WHERE id=?", (now, iid))
+
+
+def update_interview(iid: int, usage: dict | None = None, **fields) -> None:
+    """Set fields (setup/state/report are stored as JSON); usage adds token counts and cost."""
+    sets, args = ["updated_at=?"], [now_iso()]
+    for k, v in fields.items():
+        sets.append(f"{k}=?")
+        args.append(json.dumps(v) if k in _INTERVIEW_JSON and v is not None else v)
+    for k in ("input_tokens", "cache_read_tokens", "cache_write_tokens", "output_tokens", "cost_usd"):
+        if usage and usage.get(k):
+            sets.append(f"{k}={k}+?")
+            args.append(usage[k])
+    with connect() as con:
+        con.execute(f"UPDATE interviews SET {', '.join(sets)} WHERE id=?", (*args, iid))
+
+
+def count_interviews(uid: int, since: str, answered: bool = False) -> int:
+    """Interviews started since `since`; answered=True counts only those where the candidate answered."""
+    extra = (" AND EXISTS (SELECT 1 FROM interview_turns t WHERE t.interview_id = i.id AND t.role='candidate')"
+             if answered else "")
+    with connect() as con:
+        return con.execute(f"SELECT COUNT(*) FROM interviews i WHERE user_id=? AND started_at >= ?{extra}",
+                           (uid, since)).fetchone()[0]
+
+
+def interview_stats(since: str, month_start: str) -> dict:
+    """For the admin dashboard. No transcripts: only counts, ratings and cost."""
+    with connect() as con:
+        row = con.execute(
+            "SELECT COUNT(*) started, SUM(status='done' AND report NOT LIKE '%too_short%') completed, "
+            "AVG(rating) rating, COUNT(rating) rated FROM interviews WHERE started_at >= ?", (since,)).fetchone()
+        cost = con.execute("SELECT COALESCE(SUM(cost_usd), 0), COUNT(*) FROM interviews WHERE started_at >= ?",
+                           (month_start,)).fetchone()
+        kinds = [{"name": r[0], "value": r[1]} for r in con.execute(
+            "SELECT kind, COUNT(*) FROM interviews WHERE started_at >= ? GROUP BY kind ORDER BY 2 DESC", (since,))]
+        recent = [dict(r) for r in con.execute(
+            "SELECT id, user_id, kind, minutes, company, status, rating, cost_usd, started_at, "
+            "(SELECT COUNT(*) FROM interview_turns t WHERE t.interview_id = i.id AND t.role='candidate') answers "
+            "FROM interviews i ORDER BY started_at DESC LIMIT 10")]
+    started, completed = row["started"] or 0, row["completed"] or 0
+    return {"started": started, "completed": completed, "rating": row["rating"], "rated": row["rated"],
+            "completion": round(100 * completed / started) if started else 0, "cost_month": cost[0],
+            "cost_per": cost[0] / cost[1] if cost[1] else 0, "kinds": kinds, "recent": recent}
+
+
+def prune_interviews(days: int) -> int:
+    """Transcripts and reports are kept for `days` (the Privacy page promises 90)."""
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat(timespec="seconds")
+    with connect() as con:
+        con.execute("DELETE FROM interview_turns WHERE interview_id IN (SELECT id FROM interviews WHERE started_at < ?)",
+                    (cutoff,))
+        return con.execute("DELETE FROM interviews WHERE started_at < ?", (cutoff,)).rowcount
 
 
 def vacuum() -> None:

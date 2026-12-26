@@ -85,6 +85,10 @@
     render();
   }
 
+  // Pages still waiting on something (e.g. interview feedback) reload themselves: data-reload="seconds".
+  const reload = document.querySelector("[data-reload]");
+  if (reload) setTimeout(() => location.reload(), 1000 * Number(reload.dataset.reload || 5));
+
   // Confirm destructive actions (data-confirm replaces inline onsubmit, which the security policy blocks).
   document.querySelectorAll("form[data-confirm]").forEach((f) => f.addEventListener("submit", (e) => {
     if (!window.confirm(f.dataset.confirm)) e.preventDefault();

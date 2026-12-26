@@ -50,7 +50,10 @@
    "gate_pass": "Entered a beta access code", "gate_fail": "Wrong beta access code",
    "email_verified": "Confirmed their email", "waitlist_pro": "Joined the Pro waitlist",
    "waitlist_referral": "Requested a referral (waitlist)", "waitlist_interview": "Joined the practice-interview waitlist",
-   "practice_click": "Tapped Practice on a job", "interview_prompt": "Saw 'Interview coming up?' (Applied)"} %}
+   "practice_click": "Tapped Practice on a job", "interview_prompt": "Saw 'Interview coming up?' (Applied)",
+   "interview_start": "Started a practice interview", "interview_complete": "Finished a practice interview",
+   "interview_end_early": "Ended a practice interview early", "interview_rating": "Rated a practice interview",
+   "interview_limit": "Hit the practice-interview limit"} %}
 {% set cta_names = {"hero": "Hero: Get started", "final": "Bottom: Start free", "sticky": "Phone: sticky button", "nav-signup": "Header: Get started",
    "nav-login": "Header: Log in", "hero-login": "Hero: Log in link", "footer": "Footer: Create account", "nav-how": "Header: How it works",
    "nav-why": "Header: Why Apply Pie", "nav-companies": "Header: Companies", "nav-faq": "Header: FAQ"} %}
@@ -96,6 +99,26 @@
   </ul>
 </section>
 {% endif %}
+
+<section class="card" id="interviews">
+  <div class="card-head"><div><h2>Practice interviews</h2><p class="muted">{% if interview_live %}Live. Last {{ days }} days; cost is this calendar month, estimated from token counts at list prices.{% else %}Not live: no ANTHROPIC_API_KEY on this server (or INTERVIEW_ENABLED=0), so the tab shows the waitlist.{% endif %} No transcripts are shown here.</p></div></div>
+  <div class="grid-3">
+    <div class="stat accent"><div class="k"><svg class="i"><use href="#i-interview"/></svg>Started</div><div class="v">{{ num(interviews.started) }}</div>
+      <div class="s">{{ num(interviews.completed) }} got a report ({{ interviews.completion }}%)</div></div>
+    <div class="stat"><div class="k"><svg class="i"><use href="#i-sparkles"/></svg>"Felt real" rating</div><div class="v">{{ "%.1f"|format(interviews.rating) if interviews.rating else "–" }}</div>
+      <div class="s">out of 5, from {{ num(interviews.rated) }} ratings</div></div>
+    <div class="stat"><div class="k"><svg class="i"><use href="#i-chart"/></svg>Cost this month</div><div class="v">${{ "%.2f"|format(interviews.cost_month) }}</div>
+      <div class="s">${{ "%.2f"|format(interviews.cost_per) }} per interview (≈ ₹{{ "%.0f"|format(interviews.cost_per * 85) }})</div></div>
+  </div>
+  {% if interviews.recent %}
+  <div class="table-wrap" style="margin-top:16px"><table class="table">
+    <thead><tr><th>When</th><th>User</th><th>Round</th><th>Company</th><th>Answers</th><th>Status</th><th>Rating</th><th>Cost</th></tr></thead>
+    <tbody>{% for iv in interviews.recent %}<tr><td>{{ iv.started_at|ago }}</td><td>#{{ iv.user_id }}</td>
+      <td>{{ interview_kinds[iv.kind].label if iv.kind in interview_kinds else iv.kind }} · {{ iv.minutes }}m</td><td>{{ iv.company }}</td>
+      <td>{{ iv.answers }}</td><td>{{ iv.status }}</td><td>{{ iv.rating or "–" }}</td><td>${{ "%.3f"|format(iv.cost_usd) }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% endif %}
+</section>
 
 <section class="card" id="waitlist">
   <div class="card-head"><div><h2>Would people pay? Waitlists</h2><p class="muted">"Get Pro" and "Request referral" on the Jobs page, and practice interviews (the Interview tab, "Practice" on each job, and the pop-up when an application moves to Interviewing). None of these exist yet; each sign-up is a vote. All time.</p></div></div>

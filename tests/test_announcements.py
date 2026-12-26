@@ -117,3 +117,13 @@ def test_several_announcements_slide_and_one_stays_a_plain_card(client, monkeypa
     monkeypatch.setattr(announcements, "load", lambda: items[:1])
     page = client.get("/jobs").text
     assert page.count('class="news-slide"') == 1 and "data-news-next" not in page
+
+
+def test_a_launch_hides_its_coming_soon_card(monkeypatch):
+    from datetime import date
+    from jobagent import announcements
+    today = date.today().isoformat()
+    monkeypatch.setattr(announcements, "load", lambda: [
+        {"id": "soon", "date": today, "cta_path": "/interview?ref=a"},
+        {"id": "live", "date": today, "cta_path": "/interview?ref=a", "replaces": "soon"}])
+    assert [a["id"] for a in announcements.whats_new("/interview")] == ["live"]

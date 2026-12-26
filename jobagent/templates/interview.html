@@ -1,12 +1,54 @@
 {% extends "base.html" %}
 {% block content %}
-{# Phase 0 fake door (docs/ai-mock-interview.md): nothing is built yet; every sign-up is a vote. #}
+{# Live with an API key (jobagent/interview.py); otherwise the phase-0 "coming soon" waitlist. #}
 <div class="page-head">
-  <div><h1>Practice interviews <span class="chip">coming soon</span></h1>
+  <div><h1>Practice interviews{% if not interview_live %} <span class="chip">coming soon</span>{% endif %}</h1>
     <p class="muted">Rehearse the interview for the exact job you applied to, before the real one.</p></div>
+  {% if interview_live %}<a class="btn pill" href="/interview/new"><svg class="i"><use href="#i-interview"/></svg>Start a practice interview</a>{% endif %}
 </div>
 {% include "_whats_new.html" %}
 
+{% if interview_live %}
+<section class="card pro-card">
+  <div style="flex:1; min-width:240px">
+    <b>{% if quota.unlimited %}Unlimited practice (admin){% elif quota.left %}Your free practice interview this month is ready{% else %}You've used this month's free practice interview{% endif %}</b>
+    <p class="muted" style="margin:6px 0 0">Pick a job, choose the round (recruiter screen, behavioural, or product and case) and 15 or 25 minutes.
+      The interviewer asks what this job would ask and follows up like a real one. Then you get a scored report with what to fix.</p>
+  </div>
+  {% if quota.unlimited or quota.left %}<a class="btn pill" href="/interview/new">Start</a>{% endif %}
+</section>
+
+<section class="card">
+  <div class="card-head"><div><h2>Your practice interviews</h2><p class="muted">Transcripts and reports are kept for 90 days.</p></div></div>
+  {% if past %}
+  <div class="list">
+    {% for iv in past %}
+    <article class="item">
+      <div class="co-avatar" style="--h:{{ iv.company|hue }}">{{ iv.company[0]|upper }}</div>
+      <div style="min-width:0">
+        <div class="item-title">{{ kinds[iv.kind].label if iv.kind in kinds else iv.kind }} · {{ iv.role }}</div>
+        <div class="item-meta"><span><b style="color:var(--ink-2)">{{ iv.company }}</b></span><span>{{ iv.minutes }} min</span><span>{{ iv.started_at|ago }}</span></div>
+        <div class="item-tags">
+          {% if iv.report and iv.report.overall %}<span class="chip score-{{ iv.report.overall }}">{{ iv.report.overall }}/4 · {{ labels[iv.report.overall] }}</span>
+          {% elif iv.id in resumable %}<span class="chip">in progress</span>
+          {% elif iv.status == "scoring" %}<span class="chip">writing feedback…</span>
+          {% elif iv.report and iv.report.too_short %}<span class="chip">too short to score</span>
+          {% elif iv.status == "failed" %}<span class="chip">feedback failed</span>{% endif %}
+        </div>
+      </div>
+      <div class="item-actions">
+        {% if iv.id in resumable %}<a class="btn sm" href="/interview/{{ iv.id }}">Resume</a>
+        {% else %}<a class="btn secondary sm" href="/interview/{{ iv.id }}/report">Report</a>{% endif %}
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty"><div class="art">🎙️</div><h3>No practice interviews yet</h3><p>Your first one this month is free. It takes 15 or 25 minutes.</p></div>
+  {% endif %}
+</section>
+
+{% else %}
 <section class="grid-3">
   <div class="card stack">
     <h2 style="margin:0"><svg class="i"><use href="#i-interview"/></svg> What it will do</h2>
@@ -49,4 +91,5 @@
     <button class="btn pill">{{ "Add" if asked else "Get early access" }}</button>
   </form>
 </section>
+{% endif %}
 {% endblock %}

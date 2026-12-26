@@ -1,0 +1,177 @@
+// Practice interviews: the set-up form and the interview room (jobagent/interview.py streams each reply as
+// newline-delimited JSON: {"type":"text"}, then {"type":"done"} or {"type":"error"}).
+(() => {
+  // ---- set-up: picking a job fills its description and hides the free-text role
+  const setup = document.querySelector("[data-interview-setup]");
+  if (setup) {
+    const select = setup.querySelector("[data-job-select]");
+    const desc = setup.querySelector("[data-desc-box]");
+    const role = setup.querySelector("[data-role-field]");
+    select.addEventListener("change", () => {
+      const opt = select.selectedOptions[0];
+      role.hidden = Boolean(select.value);
+      if (!desc.dataset.edited) desc.value = opt.dataset.desc || "";
+    });
+    desc.addEventListener("input", () => { desc.dataset.edited = "1"; });
+  }
+
+  const room = document.querySelector("[data-interview]");
+  if (!room) return;
+  const id = room.dataset.interview;
+  const log = room.querySelector("[data-log]");
+  const form = room.querySelector("form[data-answer]");
+  const box = form.querySelector("textarea");
+  const send = form.querySelector("[data-send]");
+  const progress = room.querySelector("[data-progress]");
+  const timer = room.querySelector("[data-timer]");
+  const mic = room.querySelector("[data-mic]");
+  const speakToggle = room.querySelector("[data-speak]");
+
+  const bubble = (role, text) => {
+    const el = document.createElement("div");
+    el.className = `msg ${role}`;
+    const p = document.createElement("p");
+    p.textContent = text;  // never HTML: the text comes from a model
+    el.appendChild(p);
+    log.appendChild(el);
+    el.scrollIntoView({ block: "end", behavior: "smooth" });
+    return el;
+  };
+  const ready = (on) => { box.disabled = send.disabled = !on; if (on) box.focus(); };
+
+  // ---- reading the interviewer aloud (browser text-to-speech, nothing leaves the device)
+  speakToggle.checked = localStorage.getItem("interviewSpeak") === "1";
+  speakToggle.addEventListener("change", () => {
+    localStorage.setItem("interviewSpeak", speakToggle.checked ? "1" : "0");
+    if (!speakToggle.checked && "speechSynthesis" in window) speechSynthesis.cancel();
+  });
+  const speak = (text) => {
+    if (!speakToggle.checked || !("speechSynthesis" in window)) return;
+    const u = new SpeechSynthesisUtterance(text);
+    const voice = speechSynthesis.getVoices().find((v) => v.lang === "en-IN") ||
+                  speechSynthesis.getVoices().find((v) => v.lang.startsWith("en"));
+    if (voice) u.voice = voice;
+    speechSynthesis.cancel();
+    speechSynthesis.speak(u);
+  };
+
+  // ---- speaking answers (browser speech recognition, where supported)
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let rec = null;
+  const stopMic = () => { if (rec) rec.stop(); };
+  if (Recognition) {
+    mic.hidden = false;
+    mic.addEventListener("click", () => {
+      if (rec) return stopMic();
+      rec = new Recognition();
+      rec.lang = "en-IN";
+      rec.continuous = true;
+      rec.interimResults = true;
+      const before = box.value ? `${box.value.trim()} ` : "";
+      rec.onresult = (e) => { box.value = before + Array.from(e.results, (r) => r[0].transcript).join(" "); };
+      rec.onend = () => { rec = null; mic.classList.remove("on"); mic.querySelector("span").textContent = "Speak"; };
+      rec.onerror = () => rec && rec.stop();
+      rec.start();
+      mic.classList.add("on");
+      mic.querySelector("span").textContent = "Stop";
+    });
+  }
+
+  // ---- the clock (the server keeps its own; this is only what the candidate sees)
+  const ends = new Date(room.dataset.started).getTime() + Number(room.dataset.minutes) * 60000;
+  const tick = () => {
+    const left = Math.round((ends - Date.now()) / 1000);
+    timer.textContent = left > 0 ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")} left` : "Time's up";
+    timer.classList.toggle("warn", left < 120);
+  };
+  tick();
+  setInterval(tick, 1000);
+
+  const finish = () => {
+    form.hidden = true;
+    room.querySelector("[data-done]").hidden = false;
+    setTimeout(() => { location.href = `/interview/${id}/report`; }, 2500);
+  };
+
+  // ---- one turn: send the answer, stream the reply
+  let busy = false;
+  const turn = async (answer, show = true) => {
+    if (busy) return;
+    busy = true;
+    ready(false);
+    stopMic();
+    if (answer && show) bubble("candidate", answer);
+    const el = bubble("interviewer typing", "");
+    const p = el.querySelector("p");
+    let text = "", ended = false, failed = false;
+    try {
+      const res = await fetch(`/interview/${id}/turn`, { method: "POST", body: new URLSearchParams({ answer }) });
+      if (!res.ok) throw new Error(await res.text());
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buf = "";
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += decoder.decode(value, { stream: true });
+        let nl;
+        while ((nl = buf.indexOf("\n")) >= 0) {
+          const line = buf.slice(0, nl);
+          buf = buf.slice(nl + 1);
+          if (!line) continue;
+          const ev = JSON.parse(line);
+          if (ev.type === "text") {
+            text += ev.text;
+            p.textContent = text;
+            el.classList.remove("typing");
+          } else if (ev.type === "done") {
+            ended = ev.ended;
+            if (ev.phase === "questions") progress.textContent = `Question ${ev.question} of ${ev.of}`;
+            else if (ev.phase === "candidate_questions") progress.textContent = "Your questions";
+          } else if (ev.type === "error") {
+            failed = true;
+            p.textContent = ev.message;
+          }
+        }
+      }
+    } catch (e) {
+      failed = true;
+      p.textContent = (e && e.message && e.message.length < 120 ? e.message : "") || "Connection lost.";
+    }
+    el.classList.remove("typing");
+    busy = false;
+    if (failed) {
+      el.className = "msg error";
+      if (answer) box.value = answer;  // resending the same answer is safe: the server ignores duplicates
+      const retry = document.createElement("button");
+      retry.type = "button";
+      retry.className = "btn secondary sm";
+      retry.textContent = "Try again";
+      retry.onclick = () => { el.remove(); box.value = ""; turn(answer, false); };
+      el.appendChild(retry);
+      ready(true);
+      return;
+    }
+    speak(text);
+    if (ended) return finish();
+    ready(true);
+  };
+
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const answer = box.value.trim();
+    if (!answer) return box.focus();
+    box.value = "";
+    turn(answer);
+  });
+  box.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) form.requestSubmit();
+  });
+
+  if (room.dataset.empty === "1") turn("");  // a new interview: the interviewer opens
+  else {
+    const last = log.lastElementChild;
+    if (last && last.classList.contains("candidate")) turn("");  // reply lost (closed tab): ask again
+    else ready(true);
+  }
+})();

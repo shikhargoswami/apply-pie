@@ -17,6 +17,7 @@ from .config import REPORTS_DIR
 log = logging.getLogger(__name__)
 
 REPORT_DAYS = 7
+INTERVIEW_DAYS = 90  # practice interview transcripts and reports (Privacy page)
 RUN_HISTORY_DAYS = 90
 READ_NOTIFICATION_DAYS = 30
 UNREAD_NOTIFICATION_DAYS = 90
@@ -38,6 +39,7 @@ def cleanup() -> dict:
     before = store.db_size()
     summary = {
         "reports_deleted": delete_old_reports(),
+        "interviews_deleted": store.prune_interviews(INTERVIEW_DAYS),
         **store.prune(RUN_HISTORY_DAYS, READ_NOTIFICATION_DAYS, UNREAD_NOTIFICATION_DAYS,
                       REQUEST_LOG_DAYS, EVENT_DAYS),
     }
