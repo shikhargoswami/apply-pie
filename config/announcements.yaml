@@ -10,6 +10,7 @@
 #   why:       how it helps them
 #   cta_label / cta_path: the button and the page it opens
 #   date:      launch day (YYYY-MM-DD). The "What's new" card on the page cta_path opens shows it for 30 days.
+#   replaces:  optional id of an earlier entry whose card this one hides (e.g. a "coming soon" note)
 #
 # Rule: every customer-facing feature ships with an entry here, so the website card and the email are ready.
 
@@ -121,4 +122,23 @@ announcements:
       feedback, is the fastest way to turn an interview into an offer. Early access is free and commits you to
       nothing, and the companies you name tell us which interviews to build first.
     cta_label: Get early access
+    cta_path: /interview?ref=announcement
+
+  - id: 2026-12-practice-interviews-live
+    date: 2026-12-26
+    replaces: 2026-12-practice-interviews-waitlist
+    subject: "New in Apply Pie: practise the interview for your exact job"
+    title: "Your practice interviewer is ready"
+    what: >-
+      Pick a job from your list and an AI interviewer runs a 15 or 25 minute interview for that role at that
+      company. It asks one question at a time, follows up when an answer is vague, and then gives you a scored
+      report: what worked, what to fix, and a stronger version of one of your answers.
+    how:
+      - Open the Interview tab, or tap "Practice" on any job in your list.
+      - Choose a recruiter screen, a behavioural round, or a product and case round.
+      - Type your answers, or tap the microphone and speak. Your first interview each month is free.
+    why: >-
+      Most people walk into interviews unrehearsed. A realistic run-through for the exact role, with honest
+      feedback on each answer, shows you what to fix before it counts.
+    cta_label: Start a practice interview
     cta_path: /interview?ref=announcement

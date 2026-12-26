@@ -426,3 +426,41 @@ dialog.modal p { margin: 8px 0 0; line-height: 1.6 }
 .modal-list { margin: 10px 0 0; padding-left: 20px; line-height: 1.8 }
 .modal-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 20px }
 .modal-actions form { margin: 0 }
+
+/* ---- practice interviews (templates/interview_*.html) */
+.interview-room { display: grid; gap: 14px; max-width: 860px; margin: 0 auto }
+.room-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
+  padding-bottom: 12px; border-bottom: 1px solid var(--line) }
+.room-log { display: grid; gap: 10px; max-height: 58vh; overflow-y: auto; padding: 4px 2px; align-content: start }
+.msg { max-width: 82%; padding: 10px 14px; border-radius: 14px; line-height: 1.55; font-size: 15px }
+.msg p { margin: 0; white-space: pre-wrap }
+.msg.interviewer { justify-self: start; background: var(--bg-soft); border: 1px solid var(--line); border-bottom-left-radius: 4px }
+.msg.candidate { justify-self: end; background: var(--brand-soft); border: 1px solid color-mix(in srgb, var(--brand) 30%, transparent);
+  border-bottom-right-radius: 4px }
+.msg.error { justify-self: start; background: var(--bad-soft); color: var(--bad); display: flex; gap: 10px; align-items: center; flex-wrap: wrap }
+.msg.typing p::after { content: "● ● ●"; letter-spacing: 2px; color: var(--muted); animation: blink 1.2s infinite }
+@keyframes blink { 50% { opacity: .3 } }
+.room-compose { display: grid; gap: 8px }
+.room-compose textarea { min-height: 96px }
+.room-done { text-align: center; padding: 24px 8px }
+.room-done .art { font-size: 34px }
+[data-timer].warn { background: var(--warn-soft); color: var(--warn) }
+[data-mic].on { background: var(--bad-soft); color: var(--bad); border-color: var(--bad) }
+.report-head { display: flex; flex-wrap: wrap; align-items: center; gap: 18px }
+.score-ring { width: 76px; height: 76px; border-radius: 50%; display: grid; place-items: center; align-content: center;
+  border: 6px solid var(--line-strong); font-size: 13px; color: var(--muted) }
+.score-ring b { font-size: 28px; line-height: 1; color: var(--ink) }
+.score-ring.score-3, .score-ring.score-4 { border-color: var(--ok) }
+.score-ring.score-2 { border-color: var(--warn) }
+.score-ring.score-1 { border-color: var(--bad) }
+.chip.score-3, .chip.score-4, .chip.verdict-advance { background: var(--ok-soft); color: var(--ok) }
+.chip.score-2, .chip.verdict-borderline { background: var(--warn-soft); color: var(--warn) }
+.chip.score-1, .chip.verdict-not_yet { background: var(--bad-soft); color: var(--bad) }
+.skill-row { display: grid; gap: 6px; padding: 12px 0; border-top: 1px solid var(--line) }
+.skill-row:first-of-type { border-top: 0 }
+.bar { height: 6px; border-radius: 99px; background: var(--bg-soft); overflow: hidden }
+.bar span { display: block; height: 100%; background: var(--brand); border-radius: 99px }
+.skill-row blockquote, blockquote.better { margin: 4px 0 0; padding: 8px 12px; border-left: 3px solid var(--brand);
+  background: var(--bg-soft); border-radius: 0 8px 8px 0; font-style: italic; color: var(--ink-2) }
+blockquote.better { font-style: normal; white-space: pre-wrap; line-height: 1.6 }
+@media (max-width: 720px) { .msg { max-width: 92% } .room-log { max-height: 52vh } }

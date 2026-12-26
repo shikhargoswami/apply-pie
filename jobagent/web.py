@@ -4,6 +4,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+import asyncio
 import threading
 import time
 from contextlib import asynccontextmanager
@@ -16,12 +17,12 @@ import json
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 from fastapi import Depends, FastAPI, Form, HTTPException, Request
-from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import analytics, announcements, emails, fmt, housekeeping, store
+from . import analytics, announcements, emails, fmt, housekeeping, interview, store
 from .auth import (gate_limiter, hash_password, login_limiter, password_stamp, read_reset_token, read_verify_token,
                    reset_limiter, reset_token, session_secret, signup_open, verify_limiter, verify_password,
                    verify_token)
@@ -155,7 +156,8 @@ async def security(request: Request, call_next):
     h["X-Content-Type-Options"] = "nosniff"
     h["X-Frame-Options"] = "DENY"
     h.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")  # pages may set a stricter one
-    h["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=()"
+    mic = "(self)" if request.url.path.startswith("/interview/") else "()"  # "Speak" in practice interviews
+    h["Permissions-Policy"] = f"camera=(), microphone={mic}, geolocation=(), payment=()"
     h["Cross-Origin-Opener-Policy"] = "same-origin"
     if os.environ.get("HTTPS_ONLY", "0") == "1":
         h["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
@@ -207,10 +209,10 @@ def flash(request: Request, message: str, level: str = "ok") -> None:
 
 def ask(request: Request, title: str, body: str, actions: list[tuple] = (), close: str = "Close") -> None:
     """A call to action shown as a pop-up on the next page: actions are (button label, URL it POSTs to),
-    optionally with a dict of form fields to send."""
+    optionally with a dict of form fields to send and a method ("get" opens a page instead)."""
     request.session["dialog"] = {"title": title, "body": body, "close": close,
-                                 "actions": [{"label": a[0], "url": a[1], "fields": a[2] if len(a) > 2 else {}}
-                                             for a in actions]}
+                                 "actions": [{"label": a[0], "url": a[1], "fields": a[2] if len(a) > 2 else {},
+                                              "method": a[3] if len(a) > 3 else "post"} for a in actions]}
 
 
 def back(path: str) -> RedirectResponse:
@@ -222,7 +224,8 @@ def render(request: Request, name: str, user: dict | None, **ctx):
     base = {"user": user, "flash": msg, "dialog": request.session.pop("dialog", None), "tab": name.split(".")[0],
             "smtp_ok": mail_configured(),
             "running": bool(user) and is_running_for(user["id"]), "app_name": APP_NAME, "app_env": APP_ENV,
-            "app_version": APP_VERSION, "site_url": SITE_URL, "private": private_mode()}
+            "app_version": APP_VERSION, "site_url": SITE_URL, "private": private_mode(),
+            "interview_live": interview.LLM.ready()}
     if user:
         base["notifications"] = store.unread_notifications(user["id"])
         base["s"] = store.user_settings(user)
@@ -652,21 +655,179 @@ def download(name: str, request: Request, user=Depends(current_user)):
     return FileResponse(path, filename=name)
 
 
-# ---------------------------------------------------------------- practice interviews (fake door, phase 0)
+# ---------------------------------------------------------------- practice interviews
+
+# Without an API key (or with INTERVIEW_ENABLED=0) the tab is the "coming soon" waitlist (phase 0);
+# with one, the real thing (jobagent/interview.py, docs/ai-mock-interview.md).
+
+def _interview_jobs(uid: int) -> list[dict]:
+    """Jobs to practise for: applications first (Interviewing at the top), then the newest jobs."""
+    applied = store.user_jobs(uid, applied=True)
+    applied.sort(key=lambda j: j.get("app_status") != "Interviewing")
+    return applied + store.user_jobs(uid, applied=False, limit=60)
+
 
 @app.get("/interview")
 def interview_page(request: Request, user=Depends(current_user)):
-    """Coming soon: measures demand before building (docs/ai-mock-interview.md, phase 0)."""
     asked = {c for f, c in store.user_waitlist(user["id"]) if f == "interview"}
-    jobs = store.user_jobs(user["id"], applied=True) + store.user_jobs(user["id"], applied=False, limit=200)
-    interviewing = [j["company"] for j in jobs if j.get("app_status") == "Interviewing"]
-    companies = list(dict.fromkeys(interviewing + [j["company"] for j in jobs]))[:40]
+    jobs = _interview_jobs(user["id"])
+    interviewing = {j["company"] for j in jobs if j.get("app_status") == "Interviewing"}
+    companies = list(dict.fromkeys([j["company"] for j in jobs if j["company"] in interviewing]
+                                   + [j["company"] for j in jobs]))[:40]
+    past = store.user_interviews(user["id"])
     return render(request, "interview.html", user, tab="interview", asked=asked, companies=companies,
-                  interviewing=set(interviewing))
+                  interviewing=interviewing, past=past, quota=interview.quota(user), kinds=interview.kinds(),
+                  resumable={iv["id"] for iv in past if interview.resumable(iv)},
+                  labels=interview.SCORE_LABELS)
 
 
-def _offer_practice(request: Request, user: dict, company: str) -> None:
-    """An interview is coming up: the moment practice is worth most. Ask once per company."""
+@app.get("/interview/new")
+def interview_new(request: Request, job: int | None = None, kind: str = "behavioural", user=Depends(current_user)):
+    if not interview.LLM.ready():
+        return back("/interview")
+    jobs = _interview_jobs(user["id"])
+    chosen = next((j for j in jobs if j["id"] == job), None) or (store.user_job(user["id"], job) if job else None)
+    last = next(iter(store.user_interviews(user["id"], limit=1)), None)
+    s = store.user_settings(user)
+    background = (last["setup"]["background"] if last else "") or " ".join(
+        x for x in (s.get("current_title") and f"{s['current_title']}.", s.get("experience_summary")) if x)
+    return render(request, "interview_new.html", user, tab="interview", jobs=jobs, chosen=chosen,
+                  kinds=interview.kinds(), kind=kind if kind in interview.kinds() else "behavioural",
+                  lengths=interview.lengths(), background=background, quota=interview.quota(user),
+                  role=(s.get("roles") or [""])[0])
+
+
+@app.post("/interview/start")
+def interview_start(request: Request, kind: str = Form(...), minutes: int = Form(...), job_id: str = Form(""),
+                    role: str = Form(""), description: str = Form(""), background: str = Form(""),
+                    consent: str = Form(""), user=Depends(current_user)):
+    if not interview.LLM.ready():
+        return back("/interview")
+    if kind not in interview.kinds() or minutes not in interview.lengths():
+        raise HTTPException(400)
+    job = store.user_job(user["id"], int(job_id)) if job_id.isdigit() else None
+    if job_id and not job:
+        raise HTTPException(404)
+    if consent != "yes":
+        flash(request, "Please tick the box about how your answers are processed, then start.", "error")
+        return back(f"/interview/new?job={job_id}&kind={kind}")
+    blocked = interview.can_start(user)
+    if blocked:
+        analytics.event(request, "interview_limit", user["id"], meta=blocked)
+        if blocked == "month":
+            ask(request, "You've used this month's free practice interview",
+                "Pro will include more practice interviews every month, plus instant job alerts and tailored "
+                "resume points. Join the waitlist and we'll email you first when it launches. Your next free "
+                "interview unlocks on the 1st.",
+                [("Join the Pro waitlist", "/waitlist", {"feature": "pro", "next": "/interview"})], close="Not now")
+        else:
+            flash(request, f"That's {interview.DAILY_LIMIT} practice interviews today. Come back tomorrow.", "error")
+        return back("/interview")
+    iid = interview.start(user, kind, minutes, job, role, background, description)
+    analytics.event(request, "interview_start", user["id"], meta=kind)
+    return back(f"/interview/{iid}")
+
+
+def _own_interview(iid: int, user: dict) -> dict:
+    iv = store.get_interview(iid, user["id"])
+    if not iv:
+        raise HTTPException(404)
+    return iv
+
+
+@app.get("/interview/{iid}")
+def interview_room(iid: int, request: Request, user=Depends(current_user)):
+    iv = _own_interview(iid, user)
+    if not interview.resumable(iv):
+        interview.end(iv)
+        return back(f"/interview/{iid}/report")
+    turns = [t for t in store.interview_turns(iid) if t["role"] != "note"]
+    return render(request, "interview_room.html", user, tab="interview", iv=iv, turns=turns,
+                  kind=interview.kinds()[iv["kind"]], live=interview.LLM.ready(),
+                  question=min(iv["state"]["q"] + 1, len(iv["setup"]["questions"])))
+
+
+# shortcut: one small lock per interview, never freed; fine below ~100k interviews between restarts
+_turn_locks: dict[int, asyncio.Lock] = {}
+
+
+@app.post("/interview/{iid}/turn")
+async def interview_turn(iid: int, request: Request, answer: str = Form(""), user=Depends(current_user)):
+    """Streams the interviewer's reply as newline-delimited JSON (see static/interview.js)."""
+    iv = _own_interview(iid, user)
+    if iv["status"] != "running" or not interview.LLM.ready():
+        return PlainTextResponse("This interview has ended.", status_code=409)
+    lock = _turn_locks.setdefault(iid, asyncio.Lock())
+    if lock.locked():
+        return PlainTextResponse("The interviewer is still speaking.", status_code=409)
+
+    async def events():
+        if lock.locked():  # checked again here: no await between this and taking the lock, so it can't race
+            yield json.dumps({"type": "error", "message": "The interviewer is still speaking."}) + "\n"
+            return
+        async with lock:
+            fresh = store.get_interview(iid, user["id"])  # another request may have moved it on meanwhile
+            if fresh["status"] != "running":
+                yield json.dumps({"type": "error", "message": "This interview has ended."}) + "\n"
+                return
+            async for ev in interview.turn(fresh, answer):
+                if ev["type"] == "done" and ev["ended"]:
+                    analytics.event(request, "interview_complete", user["id"], meta=fresh["kind"])
+                yield json.dumps(ev) + "\n"
+    return StreamingResponse(events(), media_type="application/x-ndjson",
+                             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+
+
+@app.post("/interview/{iid}/end")
+def interview_end(iid: int, request: Request, user=Depends(current_user)):
+    iv = _own_interview(iid, user)
+    if iv["status"] == "running":
+        analytics.event(request, "interview_end_early", user["id"], meta=iv["kind"])
+    interview.end(iv)
+    return back(f"/interview/{iid}/report")
+
+
+@app.get("/interview/{iid}/report")
+def interview_report(iid: int, request: Request, user=Depends(current_user)):
+    iv = _own_interview(iid, user)
+    if iv["status"] == "running" and interview.resumable(iv):
+        return back(f"/interview/{iid}")
+    turns = [t for t in store.interview_turns(iid) if t["role"] != "note"]
+    stuck = iv["status"] == "scoring" and interview.minutes_since(iv["updated_at"]) > 15  # e.g. a restart mid-report
+    return render(request, "interview_report.html", user, tab="interview", iv=iv, turns=turns,
+                  kind=interview.kinds()[iv["kind"]], r=iv["report"] or {}, status="failed" if stuck else iv["status"],
+                  labels=interview.SCORE_LABELS, verdicts=interview.VERDICT_LABELS)
+
+
+@app.post("/interview/{iid}/report")
+def interview_report_retry(iid: int, request: Request, user=Depends(current_user)):
+    iv = _own_interview(iid, user)
+    if iv["status"] in ("failed", "scoring") and interview.LLM.ready():
+        store.update_interview(iid, status="scoring")
+        interview.start_report(iid)
+    return back(f"/interview/{iid}/report")
+
+
+@app.post("/interview/{iid}/rate")
+def interview_rate(iid: int, request: Request, rating: int = Form(...), user=Depends(current_user)):
+    _own_interview(iid, user)
+    if not 1 <= rating <= 5:
+        raise HTTPException(400)
+    store.update_interview(iid, rating=rating)
+    analytics.event(request, "interview_rating", user["id"], meta=str(rating))
+    flash(request, "Thanks! That helps us make the interviewer more realistic.")
+    return back(f"/interview/{iid}/report")
+
+
+def _offer_practice(request: Request, user: dict, company: str, job_id: int | None = None) -> None:
+    """An interview is coming up: the moment practice is worth most."""
+    if interview.LLM.ready():
+        analytics.event(request, "interview_prompt", user["id"], meta=company[:80])
+        ask(request, f"Interview coming up at {company}?",
+            "Rehearse it now: a 15 or 25 minute practice interview for this exact role. The interviewer asks what "
+            "this job would ask and follows up like a real one, then you get a scored report with what to fix.",
+            [("Practise now", "/interview/new", {"job": job_id} if job_id else {}, "get")], close="Not now")
+        return
     if any(f == "interview" and c in (company, "") for f, c in store.user_waitlist(user["id"])):
         return
     analytics.event(request, "interview_prompt", user["id"], meta=company[:80])
@@ -707,7 +868,7 @@ def applied_update(job_id: int, request: Request, status: str = Form(...), notes
     store.update_application(user["id"], job_id, status, notes.strip(), applied_on or None)
     flash(request, "Application updated.")
     if before and status == "Interviewing" and before["app_status"] != "Interviewing":
-        _offer_practice(request, user, before["company"])
+        _offer_practice(request, user, before["company"], job_id)
     return back("/applied")
 
 
@@ -1001,6 +1162,8 @@ def admin_page(request: Request, days: int = 30, user=Depends(admin_user)):
         news.append({**a, "todo": len(todo), "done": done})
     return render(request, "admin.html", user, m=m, chart_data=analytics.chart_json(m), announcements=news,
                   waitlist=store.waitlist_summary(),
+                  interviews=store.interview_stats(interview._since(days=days), interview._since(month=True)),
+                  interview_live=interview.LLM.ready(), interview_kinds=interview.kinds(),
                   sending=announcements.is_sending())
 
 

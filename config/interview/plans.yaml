@@ -1,0 +1,67 @@
+# Practice interview plans (docs/ai-mock-interview.md). The code runs the stages; the interviewer writes the words.
+#
+#   kinds.<key>.questions: in order. A 15-minute interview uses the first `lengths[15]`, a 25-minute one the
+#   first `lengths[25]`. The first is always the warm-up. `look_for` is what a strong answer contains: the
+#   interviewer probes for it and the scorer grades against it.
+#   interviewer: the interviewer's job title; the "engineering" variant is used for engineering roles.
+#
+# Changing this file changes live interviews: run the eval (tests/interview_eval.py) after editing it.
+
+lengths: {15: 3, 25: 5}
+max_follow_ups: 2          # per main question
+candidate_questions: 2     # how many of the candidate's questions the interviewer answers at the end
+
+kinds:
+  screen:
+    label: Recruiter screen
+    blurb: The first call. Your story, why this company, why now, and the practical questions.
+    interviewer: {default: Talent Acquisition Partner}
+    questions:
+      - skill: Introduction
+        look_for: A crisp 60-90 second story - current role, two relevant achievements with numbers, and why this role now.
+      - skill: Motivation for the company and role
+        look_for: Specific reasons tied to this company's product, customers or stage, and to the role itself - not generic praise.
+      - skill: Relevant experience
+        look_for: One concrete example that maps directly to the job description's main responsibility, with the result.
+      - skill: Career story and reason for change
+        look_for: A positive, honest reason (growth, scope, domain) with no complaining about the current employer.
+      - skill: Strengths and gaps
+        look_for: A real strength with proof, and a real gap with what they are doing about it.
+      - skill: Practical fit
+        look_for: Clear notice period, location and expectations, handled professionally without underselling.
+
+  behavioural:
+    label: Behavioural
+    blurb: Real stories from your work. The interviewer digs for your part, your decisions and the result.
+    interviewer: {default: Hiring Manager, engineering: Engineering Manager}
+    questions:
+      - skill: Introduction
+        look_for: A short, relevant story of their career so far, ending with why this role.
+      - skill: Ownership and impact
+        look_for: A situation they owned end to end - their own actions, a hard decision, and a measurable result.
+      - skill: Collaboration and conflict
+        look_for: A real disagreement, how they understood the other side, what they did, and how it ended.
+      - skill: Failure and learning
+        look_for: A genuine failure they caused or owned, what they learned, and what they now do differently.
+      - skill: Prioritisation under pressure
+        look_for: Competing demands, how they decided what to drop, how they communicated it, and the outcome.
+      - skill: Influence without authority
+        look_for: Getting people they did not manage to change course, using data or relationships, with the result.
+
+  product:
+    label: Product and case
+    blurb: Product sense, metrics and trade-offs, for product, business and analyst roles.
+    interviewer: {default: Senior Product Manager, engineering: Engineering Manager}
+    questions:
+      - skill: Introduction
+        look_for: A short story of their product or analytics work, with one result they are proud of.
+      - skill: Product design
+        look_for: Clarifies the goal and user, picks a segment, lists pain points, proposes and prioritises solutions, names a success metric.
+      - skill: Metrics and goals
+        look_for: A north-star metric tied to the goal, supporting and guardrail metrics, and how they would read a change.
+      - skill: Prioritisation and trade-offs
+        look_for: A clear framework (impact, effort, risk), an explicit decision, and what they would give up.
+      - skill: Analytical case
+        look_for: A structured breakdown (an estimate or a root-cause tree), stated assumptions, sanity checks, and a conclusion.
+      - skill: Product critique
+        look_for: A product they use, who it serves, what works, one specific improvement and how they would measure it.

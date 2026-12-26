@@ -231,7 +231,7 @@ sentence and one button.
 |---|---|
 | **Jobs** | What's new card; stats (to apply, fresh, applied, last search); search and filter by freshness or "Abroad"; **copy the referral message**, open the job, mark applied; **Request referral** (waitlist); **Practice** (practice-interview waitlist); Pro card (waitlist); run a search now (needs a confirmed email) or a preview |
 | **Applied** | Counts by status, filters, edit date, status and notes per application, add applications found elsewhere. Statuses: Applied, Referral requested, Interviewing, Offer, Rejected, Withdrawn. |
-| **Interview** | **Coming soon** (fake door): what practice interviews will do, and **Get early access** with an optional "which interview would you practise first?" company |
+| **Interview** | **Practice interviews** for a job from your list: pick a type (recruiter screen, behavioural, product and case) and 15 or 25 minutes; an AI interviewer asks one question at a time and follows up; type or speak; then a scored report with quotes, fixes and a better answer. 1 free a month. Past interviews with scores. Without an API key on the server it shows the **coming soon** waitlist instead ([ai-mock-interview.md](ai-mock-interview.md)) |
 | **Companies** | What's new card; all companies with health dots and an International badge; search and filters; a button to **open each company's careers page**; **add a company** (optionally "based abroad"), verified before going live; pause, resume or remove |
 | **Settings** | Roles (any, up to 8) picked as chips from an autocomplete of ~360 common job titles (`config/roles.txt`), or typed freely; years of experience, tolerance, max job age, unknown-experience and abroad switches; daily email on/off, time and recipient; new-feature emails on/off; referral profile and template with live preview; search history |
 | **Account** | Name, login email (changing it needs the current password), password, "Send test email" |
@@ -280,7 +280,8 @@ Neither feature exists yet. These buttons measure who would use them before we b
   `feature='interview'` row, with the company when known, and a `waitlist_interview` event. Taps on Practice
   (`practice_click`) and pop-ups shown (`interview_prompt`) are counted too, so the admin can see taps → sign-ups.
   The admin card shows the people (and % of accounts) and the companies named. Go-ahead signal for building:
-  3+ active users join.
+  3+ active users join. **Since phase 1** (built 26 Dec 2026), with `ANTHROPIC_API_KEY` set these entry points
+  open the real interview set-up page instead, and over the free limit the pop-up offers the Pro waitlist.
 
 ### 6.7 Accounts and sharing
 - Anyone can sign up. The **first account is the admin**.
@@ -1002,6 +1003,7 @@ Product backlog beyond that roadmap:
 | 4 Dec 2026 | Fewer partial searches | Thoughtworks read from its new Ashby board; Cursor paused (no open roles); browser-only sites run alongside the rest of the search |
 | 4 Dec 2026 | No skipped emails, no frozen searches | Later email hours now queue behind a slow search instead of being skipped (users 2–4 had missed 2–3 Dec emails); the browser rescue frees its Chromium slot before a one-off fallback, and a failed Chromium start gives the slot back; a search stuck past 3 hours is killed so later hours still run; accounts with an unconfirmed email no longer widen the search |
 | 26 Dec 2026 | Practice interviews: fake door | New **Interview** tab (coming soon, early-access waitlist), **Practice** on each job, a pop-up when an application moves to Interviewing; admin card with sign-ups and companies; announcement ready. Measures demand before building ([ai-mock-interview.md](ai-mock-interview.md)) |
+| 26 Dec 2026 | Practice interviews: live (phase 1) | AI interviewer for a job from your list (Claude Opus 5.5, streaming): 3 interview types, 15 or 25 min, scripted stages with follow-ups, browser voice, scored report with verified quotes, 1 free a month then the Pro waitlist, admin cost card, 90-day retention. Needs `ANTHROPIC_API_KEY` on the server; without it the waitlist stays |
 
 ---
 

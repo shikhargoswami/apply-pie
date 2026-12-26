@@ -27,13 +27,17 @@
 
 {$PROD_DOMAIN} {
 	import access_log prod
-	encode gzip
+	# practice-interview replies stream: never buffer them in gzip
+	@compress not path */turn
+	encode @compress gzip
 	reverse_proxy app:8000
 }
 
 {$DEV_DOMAIN} {
 	import access_log dev
-	encode gzip
+	# practice-interview replies stream: never buffer them in gzip
+	@compress not path */turn
+	encode @compress gzip
 	reverse_proxy app-dev:8000
 }
 

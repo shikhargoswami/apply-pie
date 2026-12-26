@@ -127,7 +127,7 @@
   <p class="muted">{{ dialog.body }}</p>
   <div class="modal-actions">
     <form method="dialog"><button class="btn secondary pill">{{ dialog.close }}</button></form>
-    {% for a in dialog.actions %}<form method="post" action="{{ a.url }}">{% for k, v in (a.fields or {}).items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}<button class="btn pill">{{ a.label }}</button></form>{% endfor %}
+    {% for a in dialog.actions %}<form method="{{ a.method or 'post' }}" action="{{ a.url }}">{% for k, v in (a.fields or {}).items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}<button class="btn pill">{{ a.label }}</button></form>{% endfor %}
   </div>
 </dialog>
 {% endif %}

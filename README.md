@@ -18,7 +18,7 @@ cheapest real test, verdict): [docs/diligence-premortem.md](docs/diligence-premo
 🎤 **Interview preparation** (pitch, stories, experiments, PM/analyst questions with structured answers):
 [docs/interview-prep.md](docs/interview-prep.md)
 
-🎙️ **AI mock interviews (proposal)** (the spec, journey, design, cost, safety, evals, and the skills to learn):
+🎙️ **AI practice interviews** (what's built, the design, cost, safety, evals, and the skills to learn):
 [docs/ai-mock-interview.md](docs/ai-mock-interview.md)
 
 ✍️ **Prompt playbook** (every prompt used to build Apply Pie, rewritten to be clearer, plus a template and

@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Your interview feedback</h1>
+    <p class="muted">{{ kind.label }} · {{ iv.role }} at {{ iv.company }} · {{ iv.minutes }} min · {{ iv.started_at|ago }}</p></div>
+  <a class="btn secondary pill" href="/interview/new{% if iv.job_id %}?job={{ iv.job_id }}&kind={{ iv.kind }}{% else %}?kind={{ iv.kind }}{% endif %}">Practise again</a>
+</div>
+
+{% if status == "scoring" %}
+<section class="card empty" data-reload="4">
+  <div class="art"><svg class="i i-lg spin"><use href="#i-refresh"/></svg></div>
+  <h3>Writing your feedback…</h3><p>It reads every answer against what a strong one looks like. About a minute; this page updates by itself.</p>
+</section>
+{% elif status == "failed" %}
+<section class="card empty">
+  <div class="art">⚠️</div><h3>We couldn't write your feedback</h3><p>Your answers are saved. Try again; it usually works the second time.</p>
+  <form method="post" action="/interview/{{ iv.id }}/report"><button class="btn pill">Try again</button></form>
+</section>
+{% elif r.too_short %}
+<section class="card empty">
+  <div class="art">⏱️</div><h3>Too short to score</h3><p>Answer at least two questions to get feedback. This one didn't use up your free interview.</p>
+  <a class="btn pill" href="/interview/new">Start again</a>
+</section>
+{% elif r.skills %}
+<section class="card report-head">
+  <div class="score-ring score-{{ r.overall }}"><b>{{ r.overall }}</b><span>/4</span></div>
+  <div style="flex:1; min-width:240px">
+    <div class="row" style="gap:8px; flex-wrap:wrap"><b style="font-size:18px">{{ labels[r.overall] }}</b>
+      <span class="chip verdict-{{ r.verdict }}">{{ verdicts[r.verdict] }}</span></div>
+    <p style="margin:6px 0 0">{{ r.headline }}</p>
+    <p class="muted" style="margin:6px 0 0; font-size:13px">Practice feedback from AI, not a hiring decision.</p>
+  </div>
+</section>
+
+<section class="grid-3">
+  <div class="card stack"><h2 style="margin:0"><svg class="i"><use href="#i-check"/></svg> What went well</h2>
+    <ul class="modal-list" style="margin:0">{% for x in r.strengths %}<li>{{ x }}</li>{% endfor %}</ul></div>
+  <div class="card stack"><h2 style="margin:0"><svg class="i"><use href="#i-zap"/></svg> Fix these first</h2>
+    <ol class="modal-list" style="margin:0">{% for x in r.fixes %}<li>{{ x }}</li>{% endfor %}</ol>
+    {% if r.delivery %}<p class="muted" style="margin:0"><b>Delivery:</b> {{ r.delivery }}</p>{% endif %}</div>
+</section>
+
+<section class="card stack">
+  <h2 style="margin:0">Skill by skill</h2>
+  {% for s in r.skills %}
+  <div class="skill-row">
+    <div class="row" style="justify-content:space-between; gap:8px; flex-wrap:wrap">
+      <b>{{ s.skill }}</b><span class="chip score-{{ s.score }}">{{ s.score }}/4 · {{ labels[s.score] }}</span></div>
+    <div class="bar"><span style="width:{{ s.score * 25 }}%"></span></div>
+    {% if s.evidence %}<blockquote>“{{ s.evidence }}”</blockquote>{% endif %}
+    <p style="margin:4px 0 0"><b>Worked:</b> {{ s.worked }}</p>
+    <p style="margin:4px 0 0"><b>Next time:</b> {{ s.fix }}</p>
+  </div>
+  {% endfor %}
+</section>
+
+{% if r.better_answer and r.better_answer.answer %}
+<section class="card stack">
+  <h2 style="margin:0"><svg class="i"><use href="#i-sparkles"/></svg> A stronger version of one answer</h2>
+  <p class="muted" style="margin:0">{{ r.better_answer.question }}</p>
+  <blockquote class="better">{{ r.better_answer.answer }}</blockquote>
+  <p class="hint" style="margin:0">Built only from what you said. Fill the [brackets] with your real numbers.</p>
+</section>
+{% endif %}
+
+{% if r.next_practice %}<section class="card pro-card"><div style="flex:1"><b>Practise next</b><p class="muted" style="margin:6px 0 0">{{ r.next_practice }}</p></div>
+  <a class="btn pill" href="/interview/new{% if iv.job_id %}?job={{ iv.job_id }}{% endif %}">Practise again</a></section>{% endif %}
+
+<section class="card pro-card">
+  <div style="flex:1; min-width:220px"><b>Did this feel like a real interview?</b>
+    <p class="muted" style="margin:6px 0 0">{% if iv.rating %}You rated it {{ iv.rating }}/5. Thanks!{% else %}One tap. It helps us make the interviewer more realistic.{% endif %}</p></div>
+  <form method="post" action="/interview/{{ iv.id }}/rate" class="row" style="gap:6px">
+    {% for n in range(1, 6) %}<button name="rating" value="{{ n }}" class="btn {{ 'pill' if iv.rating == n else 'secondary' }} sm" aria-label="{{ n }} out of 5">{{ n }}</button>{% endfor %}
+  </form>
+</section>
+{% endif %}
+
+{% if turns %}
+<details class="card optional">
+  <summary>Transcript</summary>
+  <div class="room-log" style="max-height:none; margin-top:12px">
+    {% for t in turns %}<div class="msg {{ t.role }}"><p>{{ t.content }}</p></div>{% endfor %}
+  </div>
+</details>
+{% endif %}
+{% endblock %}

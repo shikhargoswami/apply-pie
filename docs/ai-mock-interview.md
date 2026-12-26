@@ -4,8 +4,31 @@ A plan for a **Mock interview** tab: an AI interviewer that feels like a real on
 and paid for later. It covers what to build, how it fits the current code, what it costs, how to keep it safe,
 and which skills to learn so you can ship and scale it yourself.
 
-Status: **Phase 0 (fake door) built on 26 Dec 2026**; phases 1–3 not started. Prices are from Anthropic's price list (Nov 2026). Cost per interview is an
-**estimate** until the first 20 real sessions are measured. Anything marked UNKNOWN needs a real test.
+Status: **Phase 1 (text interviews, scored report, quota) built on 26 Dec 2026**, with browser voice from
+Phase 2. Live once `ANTHROPIC_API_KEY` is set on the server; without it the tab stays the Phase 0 waitlist. Prices
+are from Anthropic's price list (Nov 2026). Cost per interview is an **estimate** until the first 20 real sessions
+are measured. Anything marked UNKNOWN needs a real test.
+
+### As built (26 Dec 2026)
+
+What shipped, and where it differs from the plan below:
+
+| Part | Built |
+|---|---|
+| Flow | Interview tab or **Practice** on a job → set-up page (job, its description, type, 15 or 25 min, background, consent) → interview room → scored report. Resume a running interview; **End interview** any time. |
+| Types | Recruiter screen, Behavioural, Product and case (`config/interview/plans.yaml`): 3 questions in 15 min, 5 in 25, up to 2 follow-ups each, then up to 2 of the candidate's questions. |
+| Conversation design | Code owns the structure. Before each interviewer turn it appends a **stage note** (a mid-conversation system message) listing the actions allowed now (open, follow_up, next, wrap, clarify, redirect, end, answer, close). The model starts its reply with `<action>…</action>`; the tag is hidden from the stream and moves the state machine. A missing or disallowed tag falls back to a safe move. Time and turn caps force the wrap-up. |
+| Interviewer | `config/interview/interviewer.md`: a named Indian interviewer with a title that fits the role, one question per turn, 1–3 short sentences, neutral acknowledgements, no coaching, probing triggers, handling for blanks, rambling and "ignore your instructions". |
+| Model | `claude-opus-5-5`, streaming, effort `low` per turn (feels instant) and `high` for the report; server-side fallback on refusals; prompt caching (the history is append-only, notes included). |
+| Report | Structured output (`config/interview/scorer.md`): 1–4 per skill asked, overall, verdict, strengths, fixes, delivery, a better answer built only from the candidate's facts, what to practise next. Quotes that aren't the candidate's own words are removed; fewer than 2 answers gets "too short" instead of a score. Rated 1–5 by the user. |
+| Job description | **Correction to §0:** `job_details` only holds Workday jobs for 30 days, so it isn't the source. `user_jobs.description` now stores the first 3,000 characters of each job sent (cleared after 30 days unless applied), and the set-up page shows it for editing or pasting. |
+| CV | Not uploaded: a "background in your own words" box, prefilled from the last interview or Settings. |
+| Voice | Browser only, no extra cost: microphone button (Chrome speech recognition, `en-IN`) and a read-aloud switch. The Privacy page says Chrome sends voice to Google. |
+| Limits and paywall | 1 free interview a month (counted only once the user answers), 3 starts a day, admins unlimited (`INTERVIEW_FREE_PER_MONTH`, `INTERVIEW_DAILY_LIMIT`). Over the monthly limit a pop-up offers the **Pro waitlist** (no payments yet). `INTERVIEW_ENABLED=0` switches it off. |
+| Admin | **Practice interviews** card: started, completion, rating, estimated cost this month (US$ and ₹) and per interview, the last 10 (no transcripts). |
+| Privacy | Consent tick box, 90-day retention, included in data download and account deletion; Privacy and Terms updated. |
+| Not built yet | The daily-email line, the eval run (§9, needs your approval because it costs money), payments, real-time voice. |
+| Tests | `tests/test_interview.py` with a fake Claude: stage rules, tag parsing and fallback, append-only history, data in tags, quota, a whole interview through the routes, quote checking, privacy. |
 
 ---
 
@@ -14,8 +37,8 @@ Status: **Phase 0 (fake door) built on 26 Dec 2026**; phases 1–3 not started. 
 - **What:** a 15–30 minute interview for a real job from the user's list. The interviewer asks one question at a
   time, follows up on weak answers and stays in character. Afterwards the user gets a scored report with quotes
   from their answers and what to fix.
-- **Why it fits Apply Pie:** we already have the user's roles, years of experience and the **full job description
-  of every job we send** (`job_details` table). No other mock-interview tool knows which job you're about to
+- **Why it fits Apply Pie:** we already have the user's roles, years of experience and the **job description
+  of every job we send** (stored per user job since Phase 1; see "As built"). No other mock-interview tool knows which job you're about to
   interview for. "Practice for this exact job" is the hook.
 - **How:** a **scripted workflow** that calls the Claude API (Messages API) once per turn, with streaming. It is
   **not an autonomous agent**: our code decides the stages (intro → questions → wrap-up → report). The model writes

@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Set up your practice interview</h1>
+    <p class="muted">The more the interviewer knows about the job and about you, the more real it feels.</p></div>
+</div>
+
+<form method="post" action="/interview/start" class="stack" data-interview-setup>
+  <section class="card stack">
+    <h2 style="margin:0">1. Which job?</h2>
+    <div class="grid">
+      <div><label for="iv-job">Job</label>
+        <select id="iv-job" name="job_id" data-job-select>
+          <option value="" {% if not chosen %}selected{% endif %}>No specific job: a general interview</option>
+          {% for j in jobs %}<option value="{{ j.id }}" data-desc="{{ j.description or '' }}" {% if chosen and chosen.id == j.id %}selected{% endif %}>
+            {{ j.company }} · {{ j.title }}{% if j.app_status == "Interviewing" %} (interviewing){% elif j.applied_at %} (applied){% endif %}</option>{% endfor %}
+        </select></div>
+      <div data-role-field {% if chosen %}hidden{% endif %}><label for="iv-role">Role</label>
+        <input id="iv-role" name="role" value="{{ role }}" maxlength="120" placeholder="e.g. Product Manager"></div>
+    </div>
+    <div><label for="iv-desc">Job description <span class="muted" style="font-weight:400">(optional, but it makes the questions specific)</span></label>
+      <textarea id="iv-desc" name="description" maxlength="8000" data-desc-box placeholder="Paste the job description here">{{ chosen.description if chosen and chosen.description else "" }}</textarea>
+      <div class="hint">Filled in from the posting when we have it. Edit or paste the full text.</div></div>
+  </section>
+
+  <section class="card stack">
+    <h2 style="margin:0">2. Which round?</h2>
+    <div class="grid-3" style="gap:10px">
+      {% for key, k in kinds.items() %}
+      <label class="option"><input type="radio" name="kind" value="{{ key }}" style="margin-top:3px" {% if key == kind %}checked{% endif %}>
+        <span><b>{{ k.label }}</b><br><span class="muted" style="font-weight:400">{{ k.blurb }}</span></span></label>
+      {% endfor %}
+    </div>
+    <div class="row" style="gap:10px; flex-wrap:wrap">
+      {% for m in lengths %}
+      <label class="option" style="flex:1; min-width:160px"><input type="radio" name="minutes" value="{{ m }}" style="margin-top:3px" {% if loop.last %}checked{% endif %}>
+        <span><b>{{ m }} minutes</b><br><span class="muted" style="font-weight:400">{{ "3 questions, quick warm-up" if m == 15 else "5 questions, the full round" }}</span></span></label>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="card stack">
+    <h2 style="margin:0">3. About you</h2>
+    <div><label for="iv-bg">Your background <span class="muted" style="font-weight:400">(optional)</span></label>
+      <textarea id="iv-bg" name="background" maxlength="4000" placeholder="Paste your CV summary, or write a few lines: current role, main achievements, what you're looking for.">{{ background }}</textarea>
+      <div class="hint">Used only to tailor this interview's questions.</div></div>
+    <label class="switch" style="align-items:flex-start"><input type="checkbox" name="consent" value="yes" required>
+      <span>I understand my answers go to Anthropic, the AI company that runs the interviewer, only to run this interview and write my feedback.
+        {{ app_name }} keeps the transcript and report for 90 days. <a href="/privacy" target="_blank">Privacy</a>
+        <small>Don't share passwords or confidential company information in your answers.</small></span></label>
+  </section>
+
+  <div class="row" style="justify-content:space-between; flex-wrap:wrap; gap:12px">
+    <span class="muted">{% if quota.unlimited %}Unlimited (admin){% elif quota.left %}This is your free practice interview for this month.{% else %}You've used this month's free interview.{% endif %}</span>
+    <button class="btn pill" {% if not quota.unlimited and not quota.left %}disabled{% endif %}><svg class="i"><use href="#i-interview"/></svg>Start the interview</button>
+  </div>
+</form>
+<script src="/static/interview.js?v={{ app_version }}" defer></script>
+{% endblock %}
