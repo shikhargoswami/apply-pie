@@ -41,14 +41,31 @@
 
   // ---- reading the interviewer aloud (browser text-to-speech, nothing leaves the device)
   const synth = window.speechSynthesis;
-  let utter = null, pending = "";
+  let utters = [], pending = "";
+  // The most human-sounding voice on this device: neural/online voices (Edge "Natural", Chrome "Google",
+  // Apple "Premium"/"Enhanced") beat the old built-in ones; Indian English first.
+  const voiceScore = (v) => {
+    if (!/^en/i.test(v.lang) || /compact|espeak|albert|bad news|bells|boing|bubbles|cellos|jester|organ|superstar|trinoids|whisper|wobble|zarvox/i.test(v.name)) return -1;
+    return (/natural|neural/i.test(v.name) ? 8 : /online|premium|enhanced/i.test(v.name) ? 6 : /google/i.test(v.name) ? 5 : 0)
+      + (/en[-_]IN/i.test(v.lang) ? 3 : /en[-_](GB|US)/i.test(v.lang) ? 1 : 0) + (v.localService ? 0 : 1);
+  };
+  let voice = null;
+  const pickVoice = () => {
+    voice = synth.getVoices().map((v) => [voiceScore(v), v]).filter(([s]) => s >= 0)
+      .sort((a, b) => b[0] - a[0]).map(([, v]) => v)[0] || null;
+  };
   const say = (text) => {
-    utter = new SpeechSynthesisUtterance(text);  // kept in a variable: Chrome drops utterances it garbage-collects
-    const voices = synth.getVoices();
-    const voice = voices.find((v) => v.lang === "en-IN") || voices.find((v) => v.lang.startsWith("en"));
-    if (voice) utter.voice = voice;
-    utter.lang = voice ? voice.lang : "en-IN";
-    const go = () => { synth.resume(); synth.speak(utter); };  // resume: Chrome can get stuck paused
+    if (!voice) pickVoice();
+    // One utterance per sentence: natural pauses, and Chrome cuts off long utterances. Kept in a variable,
+    // because Chrome drops utterances it garbage-collects.
+    utters = text.split(/(?<=[.!?])\s+/).map((s) => s.trim()).filter(Boolean).map((s) => {
+      const u = new SpeechSynthesisUtterance(s);
+      if (voice) u.voice = voice;
+      u.lang = voice ? voice.lang : "en-IN";
+      u.rate = 0.98;
+      return u;
+    });
+    const go = () => { synth.resume(); utters.forEach((u) => synth.speak(u)); };  // resume: Chrome can get stuck paused
     if (synth.speaking || synth.pending) { synth.cancel(); setTimeout(go, 150); }  // speak right after cancel is skipped
     else go();
   };
@@ -68,6 +85,8 @@
   };
   if (!synth) speakToggle.closest("label").hidden = true;
   else {
+    pickVoice();
+    synth.addEventListener("voiceschanged", pickVoice);  // most browsers load their voice list late
     speakToggle.checked = localStorage.getItem("interviewSpeak") === "1";
     speakToggle.addEventListener("change", () => {
       localStorage.setItem("interviewSpeak", speakToggle.checked ? "1" : "0");
