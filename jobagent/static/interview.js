@@ -42,7 +42,7 @@
   // ---- reading the interviewer aloud: Google's human voice when the server has it (data-voice), otherwise the
   // browser's own text-to-speech
   const synth = window.speechSynthesis;
-  const cloud = room.dataset.voice === "google";
+  const cloud = room.dataset.voice === "cloud";
   let utters = [], pending = null, audio = null;
   // The most human-sounding voice on this device: neural/online voices (Edge "Natural", Chrome "Google",
   // Apple "Premium"/"Enhanced") beat the old built-in ones; Indian English first.

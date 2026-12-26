@@ -20,6 +20,7 @@ import re
 import threading
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
+from xml.sax.saxutils import escape, quoteattr
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -431,23 +432,42 @@ def resumable(iv: dict) -> bool:
     return iv["status"] == "running" and minutes_left(iv) > -(OVERTIME_MINUTES + STALE_MINUTES)
 
 
-# ---------------------------------------------------------------- the interviewer's voice (Google Chirp 3 HD)
+# ---------------------------------------------------------------- the interviewer's voice (Azure or Google)
 
 TTS_URL = "https://texttospeech.googleapis.com/v1/text:synthesize"
+VOICES = {"azure": ("en-IN-NeerjaNeural", "en-IN-PrabhatNeural"),  # (female, male) defaults
+          "google": ("en-IN-Chirp3-HD-Kore", "en-IN-Chirp3-HD-Charon")}
+
+
+def voice_provider() -> str:
+    """Azure when its key and region are set, else Google when its key is set, else "" (the browser's own voice)."""
+    if os.environ.get("AZURE_SPEECH_KEY") and os.environ.get("AZURE_SPEECH_REGION"):
+        return "azure"
+    return "google" if os.environ.get("GOOGLE_TTS_API_KEY") else ""
 
 
 def voice_ready() -> bool:
-    """A human voice from Google when GOOGLE_TTS_API_KEY is set; otherwise the browser's own voice."""
-    return bool(os.environ.get("GOOGLE_TTS_API_KEY")) and LLM.ready()
+    return bool(voice_provider()) and LLM.ready()
 
 
 def voice_name(iv: dict) -> str:
-    female = iv["setup"]["interviewer"].split(" ")[0] in FEMALE_INTERVIEWERS
-    return (os.environ.get("TTS_VOICE_FEMALE", "en-IN-Chirp3-HD-Kore") if female
-            else os.environ.get("TTS_VOICE_MALE", "en-IN-Chirp3-HD-Charon"))
+    female, male = VOICES[voice_provider()]
+    if iv["setup"]["interviewer"].split(" ")[0] in FEMALE_INTERVIEWERS:
+        return os.environ.get("TTS_VOICE_FEMALE", female)
+    return os.environ.get("TTS_VOICE_MALE", male)
 
 
 def synthesize(text: str, voice: str) -> bytes:
+    if voice_provider() == "azure":
+        ssml = (f"<speak version='1.0' xml:lang='{voice[:5]}'><voice name={quoteattr(voice)}>"
+                f"{escape(text)}</voice></speak>")
+        r = httpx.post(f"https://{os.environ['AZURE_SPEECH_REGION']}.tts.speech.microsoft.com/cognitiveservices/v1",
+                       timeout=20, content=ssml.encode(), headers={
+                           "Ocp-Apim-Subscription-Key": os.environ["AZURE_SPEECH_KEY"],
+                           "Content-Type": "application/ssml+xml",
+                           "X-Microsoft-OutputFormat": "audio-24khz-48kbitrate-mono-mp3", "User-Agent": "applypie"})
+        r.raise_for_status()
+        return r.content
     r = httpx.post(TTS_URL, timeout=20, headers={"X-Goog-Api-Key": os.environ["GOOGLE_TTS_API_KEY"]}, json={
         "input": {"text": text}, "voice": {"languageCode": voice[:5], "name": voice},
         "audioConfig": {"audioEncoding": "MP3"}})
@@ -458,7 +478,7 @@ def synthesize(text: str, voice: str) -> bytes:
 @lru_cache(maxsize=64)  # a replay or a reload doesn't pay twice
 def voice_audio(iid: int, idx: int, voice: str, text: str) -> bytes:
     audio = synthesize(text, voice)
-    store.update_interview(iid, usage={"tts_chars": len(text)})  # Google's free allowance is per character
+    store.update_interview(iid, usage={"tts_chars": len(text)})  # free allowances are per character
     return audio
 
 

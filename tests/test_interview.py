@@ -2,6 +2,7 @@
 import json
 from datetime import datetime, timedelta, timezone
 
+import httpx
 import pytest
 
 from jobagent import interview
@@ -197,7 +198,7 @@ def test_the_interviewer_voice(client, db, live, monkeypatch):
     monkeypatch.setattr(interview, "synthesize", lambda text, voice: spoken.append((text, voice)) or b"ID3audio")
     interview.voice_audio.cache_clear()
     page = client.get(f"/interview/{iid}").text
-    assert 'data-voice="google"' in page and f'data-idx="{done["turn"]}"' in page
+    assert 'data-voice="cloud"' in page and f'data-idx="{done["turn"]}"' in page
     for _ in range(2):                                                              # a replay is free
         r = client.get(f"/interview/{iid}/voice/{done['turn']}")
         assert r.status_code == 200 and r.headers["content-type"] == "audio/mpeg" and r.content == b"ID3audio"
@@ -205,8 +206,28 @@ def test_the_interviewer_voice(client, db, live, monkeypatch):
     assert spoken == [("Hi, welcome. Tell me about yourself.", "en-IN-Chirp3-HD-" + ("Kore" if female else "Charon"))]
     assert db.get_interview(iid)["tts_chars"] == len(spoken[0][0])
     assert client.get(f"/interview/{iid}/voice/{done['turn'] - 1}").status_code == 404   # only interviewer lines
+
+    monkeypatch.setenv("AZURE_SPEECH_KEY", "test")                                 # Azure wins when both are set
+    monkeypatch.setenv("AZURE_SPEECH_REGION", "centralindia")
+    assert interview.voice_name(db.get_interview(iid)) == "en-IN-" + ("NeerjaNeural" if female else "PrabhatNeural")
     signup(client, email="b@example.com")
     assert client.get(f"/interview/{iid}/voice/{done['turn']}").status_code == 404       # only your own
+
+
+def test_azure_speech_request(monkeypatch):
+    monkeypatch.setenv("AZURE_SPEECH_KEY", "k")
+    monkeypatch.setenv("AZURE_SPEECH_REGION", "centralindia")
+    sent = {}
+
+    def post(url, **kw):
+        sent.update(kw, url=url)
+        return httpx.Response(200, content=b"ID3audio", request=httpx.Request("POST", url))
+    monkeypatch.setattr(interview.httpx, "post", post)
+    assert interview.synthesize("Pros & cons <here>?", "en-IN-NeerjaNeural") == b"ID3audio"
+    assert sent["url"] == "https://centralindia.tts.speech.microsoft.com/cognitiveservices/v1"
+    assert sent["headers"]["Ocp-Apim-Subscription-Key"] == "k"
+    assert sent["content"].decode() == ("<speak version='1.0' xml:lang='en-IN'><voice name=\"en-IN-NeerjaNeural\">"
+                                        "Pros &amp; cons &lt;here&gt;?</voice></speak>")
 
 
 def test_the_free_quota_and_daily_limit(client, db, live, monkeypatch):
