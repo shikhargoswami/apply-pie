@@ -182,6 +182,33 @@ def test_a_dropped_connection_is_retried_once(client, db, live):
     assert [t["role"] for t in db.interview_turns(iid)] == ["note", "interviewer", "candidate"]  # nothing half-saved
 
 
+def test_the_interviewer_voice(client, db, live, monkeypatch):
+    signup(client)
+    uid = db.get_user_by_email("a@example.com")["id"]
+    client.post("/interview/start", data={"kind": "screen", "minutes": "15", "role": "PM", "consent": "yes"})
+    iid = db.user_interviews(uid)[0]["id"]
+    live.replies = ["<action>open</action>\nHi, welcome. Tell me about yourself."]
+    _, done = send(client, iid)
+    assert "data-voice" not in client.get(f"/interview/{iid}").text                # no Google key: browser voice
+    assert client.get(f"/interview/{iid}/voice/{done['turn']}").status_code == 404
+
+    monkeypatch.setenv("GOOGLE_TTS_API_KEY", "test")
+    spoken = []
+    monkeypatch.setattr(interview, "synthesize", lambda text, voice: spoken.append((text, voice)) or b"ID3audio")
+    interview.voice_audio.cache_clear()
+    page = client.get(f"/interview/{iid}").text
+    assert 'data-voice="google"' in page and f'data-idx="{done["turn"]}"' in page
+    for _ in range(2):                                                              # a replay is free
+        r = client.get(f"/interview/{iid}/voice/{done['turn']}")
+        assert r.status_code == 200 and r.headers["content-type"] == "audio/mpeg" and r.content == b"ID3audio"
+    female = db.get_interview(iid)["setup"]["interviewer"].split()[0] in interview.FEMALE_INTERVIEWERS
+    assert spoken == [("Hi, welcome. Tell me about yourself.", "en-IN-Chirp3-HD-" + ("Kore" if female else "Charon"))]
+    assert db.get_interview(iid)["tts_chars"] == len(spoken[0][0])
+    assert client.get(f"/interview/{iid}/voice/{done['turn'] - 1}").status_code == 404   # only interviewer lines
+    signup(client, email="b@example.com")
+    assert client.get(f"/interview/{iid}/voice/{done['turn']}").status_code == 404       # only your own
+
+
 def test_the_free_quota_and_daily_limit(client, db, live, monkeypatch):
     signup(client)                                                          # the first account is the admin
     signup(client, email="b@example.com")

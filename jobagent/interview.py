@@ -10,6 +10,7 @@ replayed (dropping all of them is allowed). Claude is reached only through `LLM`
 """
 from __future__ import annotations
 
+import base64
 import hashlib
 import html
 import logging
@@ -21,6 +22,7 @@ from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 from zoneinfo import ZoneInfo
 
+import httpx
 import yaml
 from pydantic import BaseModel
 
@@ -50,6 +52,7 @@ FREE_PER_MONTH = int(os.environ.get("INTERVIEW_FREE_PER_MONTH", "1"))
 DAILY_LIMIT = int(os.environ.get("INTERVIEW_DAILY_LIMIT", "3"))
 INTERVIEWERS = ["Ananya Rao", "Rohan Mehta", "Priya Nair", "Karthik Iyer", "Neha Sharma", "Arjun Malhotra",
                 "Sneha Kulkarni", "Vikram Desai", "Aisha Khan", "Siddharth Bose"]
+FEMALE_INTERVIEWERS = {"Ananya", "Priya", "Neha", "Sneha", "Aisha"}
 ENGINEERING_RE = re.compile(r"engineer|developer|\bsde\b|devops|architect|programmer", re.I)
 ACTION_RE = re.compile(r"^\s*<action>\s*([a-z_]+)\s*</action>\s*", re.I)
 
@@ -406,14 +409,14 @@ async def turn(iv: dict, answer: str):
         text = FALLBACK_LINES.get(action, "Thanks. Let's move on to the next one.")
         yield {"type": "text", "text": text}
     state = advance(iv["state"], action)
-    store.add_interview_turns(iid, ("note", note), ("interviewer", text))
+    said = store.add_interview_turns(iid, ("note", note), ("interviewer", text))
     done = state["phase"] == "done"
     store.update_interview(iid, usage=info.get("usage"), state=state,
                            **({"status": "scoring", "ended_at": store.now_iso()} if done else {}))
     if done:
         start_report(iid)
     qs = iv["setup"]["questions"]
-    yield {"type": "done", "ended": done, "phase": state["phase"], "question": min(state["q"] + 1, len(qs)),
+    yield {"type": "done", "turn": said, "ended": done, "phase": state["phase"], "question": min(state["q"] + 1, len(qs)),
            "of": len(qs), "minutes_left": round(minutes_left(iv), 1)}
 
 
@@ -426,6 +429,37 @@ def end(iv: dict) -> None:
 
 def resumable(iv: dict) -> bool:
     return iv["status"] == "running" and minutes_left(iv) > -(OVERTIME_MINUTES + STALE_MINUTES)
+
+
+# ---------------------------------------------------------------- the interviewer's voice (Google Chirp 3 HD)
+
+TTS_URL = "https://texttospeech.googleapis.com/v1/text:synthesize"
+
+
+def voice_ready() -> bool:
+    """A human voice from Google when GOOGLE_TTS_API_KEY is set; otherwise the browser's own voice."""
+    return bool(os.environ.get("GOOGLE_TTS_API_KEY")) and LLM.ready()
+
+
+def voice_name(iv: dict) -> str:
+    female = iv["setup"]["interviewer"].split(" ")[0] in FEMALE_INTERVIEWERS
+    return (os.environ.get("TTS_VOICE_FEMALE", "en-IN-Chirp3-HD-Kore") if female
+            else os.environ.get("TTS_VOICE_MALE", "en-IN-Chirp3-HD-Charon"))
+
+
+def synthesize(text: str, voice: str) -> bytes:
+    r = httpx.post(TTS_URL, timeout=20, headers={"X-Goog-Api-Key": os.environ["GOOGLE_TTS_API_KEY"]}, json={
+        "input": {"text": text}, "voice": {"languageCode": voice[:5], "name": voice},
+        "audioConfig": {"audioEncoding": "MP3"}})
+    r.raise_for_status()
+    return base64.b64decode(r.json()["audioContent"])
+
+
+@lru_cache(maxsize=64)  # a replay or a reload doesn't pay twice
+def voice_audio(iid: int, idx: int, voice: str, text: str) -> bytes:
+    audio = synthesize(text, voice)
+    store.update_interview(iid, usage={"tts_chars": len(text)})  # Google's free allowance is per character
+    return audio
 
 
 # ---------------------------------------------------------------- the report
